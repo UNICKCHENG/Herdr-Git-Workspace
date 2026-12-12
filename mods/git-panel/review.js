@@ -1,5 +1,5 @@
 import {div} from "gpui-kit";
-import {v_flex,h_flex,Input,InputState,ScrollHandle,Scrollbar,v_virtual_list} from "gpui-base";
+import {v_flex,h_flex,Input,InputState,ScrollHandle,Scrollbar} from "gpui-base";
 import {theme,notify,settings,checking} from "herdr";
 import {git} from "./git.js";
 import {button,label,icon,line,note,close,delayedHint} from "./ui.js";
@@ -54,12 +54,99 @@ function totals(t,add,del) {
     .when(add>0,e=>e.child(label("+"+add,t.ansi2,11.5)))
     .when(del>0,e=>e.child(label("−"+del,t.ansi1,11.5)));
 }
+// Keep GPUI's wheel, trackpad and drag handling. Only paint a floating thumb.
+function thumb(view, content, offset) {
+  if(view<24 || content<=view+1)return null;
+  const size=Math.min(view-4,Math.max(26,(view-4)*view/content));
+  const fraction=Math.max(0,Math.min(1,offset/(content-view)));
+  return {start:2+Math.round((view-4-size)*fraction),size:Math.round(size)};
+}
+
+class ReviewScroll {
+  constructor() {
+    this.handle=ScrollHandle.new();
+  }
+  reset() {
+    this.handle.scroll_to_item(0);
+    this.vertical=this.horizontal=null;
+    this.edge=this.dragging=null;
+    this.until=0;
+    this.last=null;
+    this.atStart=true;
+  }
+  track(cx,interacted=true) {
+    if(interacted)this.until=Date.now()+650;
+    if(this.timer)return;
+    // Read the settled native position after layout, including trackpad inertia.
+    const measure=cx=>{
+      this.timer=null;
+      this.atStart=false;
+      const {x,y}=this.handle.offset(), {width,height}=this.handle.viewport_size();
+      const content=this.handle.content_size();
+      const visible=this.edge || this.dragging || Date.now()<this.until;
+      const vertical=visible?thumb(height,content.height,y):null;
+      const horizontal=visible?thumb(width,content.width,x):null;
+      const key=JSON.stringify([vertical,horizontal,this.edge,Math.floor(y/220),height]);
+      if(key!==this.last) {
+        this.last=key;
+        this.vertical=vertical;
+        this.horizontal=horizontal;
+        cx.notify();
+      }
+      const remaining=this.until-Date.now();
+      if(this.dragging || remaining>0) {
+        this.timer=cx.timer.after(this.dragging || remaining>480?16:80,measure);
+      }
+    };
+    this.timer=cx.timer.after(12,measure);
+  }
+  bar(id,axis,t) {
+    const vertical=axis==="y", mark=vertical?this.vertical:this.horizontal;
+    const wide=this.edge===axis || this.dragging===axis;
+    return div().id(id+"-edge-"+axis).absolute().bottom(0).right(0)
+      .when(vertical,e=>e.top(0).w(9)).when(!vertical,e=>e.left(0).h(9))
+      .on_hover((over,cx)=>{this.edge=over?axis:null;this.track(cx);})
+      .on_mouse_down("left",(_e,cx)=>{this.dragging=axis;this.track(cx);})
+      .on_window_mouse_up("left",(_e,cx)=>{if(this.dragging===axis){this.dragging=null;this.track(cx);}})
+      .when(!!mark,e=>e.child(div().absolute().rounded(4).bg(t.muted).opacity(wide?0.78:0.5)
+        .when(vertical,b=>b.right(2).top(mark.start).w(wide?5:3).h(mark.size))
+        .when(!vertical,b=>b.bottom(2).left(mark.start).h(wide?5:3).w(mark.size))))
+      .child(div().size_full().opacity(0).child((vertical?Scrollbar.vertical(id):Scrollbar.horizontal(id))
+        .mode("always").absolute().inset_0()));
+  }
+  render(id,children,t,both=false) {
+    const area=v_flex().id(id).absolute().inset_0().min_w(0).min_h(0)
+      .when(both,e=>e.overflow_scroll()).when(!both,e=>e.overflow_y_scroll())
+      .track_scroll(this.handle)
+      .on_size_change((_size,cx)=>this.track(cx,false)).children(children);
+    return div().id(id+"-wrap").relative().flex_1().min_h(0).min_w(0).overflow_hidden()
+      .on_scroll_wheel((_e,cx)=>this.track(cx))
+      .child(area).child(this.bar(id,"y",t)).when(both,e=>e.child(this.bar(id,"x",t)));
+  }
+}
+
+const ROW_HEIGHT=22;
 export class PatchPane {
+  constructor(area=new ReviewScroll()) {
+    this.area=area;
+  }
+  // One native viewport owns both axes. Keep the full patch extent even when
+  // only a window of lines is mounted, including during a long scrollbar drag.
+  diffContent(d,t) {
+    const handle=this.area.handle, height=handle.viewport_size().height || 1000;
+    const total=d.rows.length*ROW_HEIGHT;
+    const y=this.area.atStart?0:Math.max(0,Math.min(handle.offset().y,total-height));
+    const start=Math.max(0,Math.floor(y/ROW_HEIGHT)-30);
+    const end=Math.min(d.rows.length,Math.ceil((y+height)/ROW_HEIGHT)+30);
+    return v_flex().flex_none().w_full().min_w(Math.max(300,Math.min(7000,d.width*8+145)))
+      .h(total).pt(start*ROW_HEIGHT).font_family(settings().font_family||"Menlo").text_size(12)
+      .children(d.rows.slice(start,end).map(row=>this.diffRow(row,t)));
+  }
   diffRow(row,t) {
     const {left,right,kind,content}=row;
     const color=kind==="+"?t.ansi2:kind==="-"?t.ansi1:null;
-    if(kind==="@")return div().w_full().px(12).h(22).flex_none().bg(t.raised).text_color(t.muted).truncate().child(content);
-    return h_flex().w_full().h(22).items_center().gap(7).flex_none().pr(12)
+    if(kind==="@")return div().w_full().px(12).h(ROW_HEIGHT).flex_none().bg(t.raised).text_color(t.muted).truncate().child(content);
+    return h_flex().w_full().h(ROW_HEIGHT).items_center().gap(7).flex_none().pr(12)
       .when(!!color,e=>e.bg(color+"18"))
       .child(label(left,t.dim,11).w(42).flex_none().text_right())
       .child(label(right,t.dim,11).w(38).flex_none().text_right())
@@ -73,30 +160,28 @@ export class PatchPane {
     if(!f||(this.filtered&&!this.filtered().length))return div().p(15).child(note(this.loading?"Reading files…":this.files.length?"No matching files":"This commit has no file changes.",false));
     const id="patch-"+(this.prefix||"")+f.path;
     const msg=f.binary?"Binary file · no text preview":!d?"Loading diff…":d.rows.length?"":d.metadata||"No text changes.";
-    return v_flex().size_full().min_w(0)
+    return v_flex().size_full().min_w(0).min_h(0).overflow_hidden()
       .child(h_flex().px(11).h(42).gap(8).flex_none().items_center()
         .child(label(f.path,t.foreground,12).flex_1().min_w(0))
         .child(button("path","","copy",cx=>{cx.write_to_clipboard(f.path);notify({title:"Path copied"});},{hint:"Copy path"})))
       .child(line())
       .when(!!msg && (f.binary || !!d || this.diffHint?.()),e=>e.child(div().p(14).child(note(msg,false))))
-      .when(!msg,e=>e.child(div().flex_1().min_h(0).relative().font_family(settings().font_family||"Menlo").text_size(12)
-        .child(div().id(id+"-x").size_full().overflow_x_scrollbar()
-          .child(div().h_full().w_full().min_w(Math.max(300,Math.min(7000,d.width*8+145)))
-            .child(v_virtual_list(id,d.rows.length,22,i=>String(i),
-              range=>d.rows.slice(range.start,range.end).map(row=>this.diffRow(row,t))).size_full())))
-        .child(Scrollbar.vertical(id).viewport_from_layout().absolute().inset_0())));
+      // A tiny first child gives scroll_to_item(0) a target on both axes.
+      .when(!msg,e=>e.child(this.area.render(id,[div().w(1).h(0).flex_none(),this.diffContent(d,t)],t,true)));
   }
 }
 export class Review extends PatchPane {
   constructor(p,cx) {
     super();
     this.repo=p.repo;this.item=p.item;this.files=[];this.cache=new Map();
-    this.loading=true;this.scroll=ScrollHandle.new();this.focus=cx.focus_handle();
+    this.fileList=new ReviewScroll();
+    this.messageArea=new ReviewScroll();
+    this.loading=true;this.focus=cx.focus_handle();
     this.filter=InputState.new({placeholder:"Filter files"});
     this.filter.on("change",(_,cx)=>{
       const files=this.filtered();
       if(files.length&&!files.includes(this.file))this.select(files[0],cx);
-      this.scroll.scroll_to_item(0);cx.notify();
+      this.fileList.handle.scroll_to_item(0);cx.notify();
     });
     if(checking())return;
     this.focus.focus();
@@ -114,6 +199,7 @@ export class Review extends PatchPane {
     return q?this.files.filter(f=>(f.path+" "+(f.old||"")).toLowerCase().includes(q)):this.files;
   }
   select(f,cx) {
+    if(this.file!==f)this.area.reset();
     this.file=f;this.error=null;
     this.diff=this.cache.get(f.path);
     if(!this.diff && !f.binary)this.diffHint=delayedHint(cx,()=>this.file===f && !this.diff && !this.error);
@@ -144,8 +230,8 @@ export class Review extends PatchPane {
   render() {
     const t=theme(),c=this.item,all=this.files,files=this.filtered();
     const n=files.length,idx=files.indexOf(this.file);
-    const move=(delta,cx)=>{const i=idx+delta;if(files[i]){this.select(files[i],cx);this.scroll.scroll_to_item(i);}};
-    return v_flex().id("commit-review").size_full().text_size(13).text_color(t.foreground).bg(t.popover).track_focus(this.focus)
+    const move=(delta,cx)=>{const i=idx+delta;if(files[i]){this.select(files[i],cx);this.fileList.handle.scroll_to_item(i);}};
+    return v_flex().id("commit-review").size_full().min_h(0).min_w(0).overflow_hidden().text_size(13).text_color(t.foreground).bg(t.popover).track_focus(this.focus)
       .on_key_down((e,cx)=>{if(e.key==="up"||e.key==="down"){cx.stop_propagation();move(e.key==="up"?-1:1,cx);}})
       .child(v_flex().flex_none().px(18).py(14).gap(6)
         .child(h_flex().gap(10).items_center()
@@ -156,7 +242,8 @@ export class Review extends PatchPane {
           .child(label(new Date(c.time*1000).toLocaleString(),t.dim,11.5))
           .when(c.parents.length>1,e=>e.child(label("Merge · first parent",t.accent,11.5)))
           .child(label((this.repo.on||"Local")+" · "+this.repo.root.split("/").pop(),t.dim,11.5).flex_1().min_w(0).text_right()))
-        .when(!!this.body,e=>e.child(div().id("commit-body").max_h(75).overflow_y_scrollbar().text_color(t.muted).text_size(12).child(this.body))))
+        .when(!!this.body,e=>e.child(v_flex().h(Math.min(76,20*this.body.split("\n").length)).flex_none()
+          .child(this.messageArea.render("commit-body",[div().flex_none().w_full().pr(10).text_color(t.muted).text_size(12).child(this.body)],t)))))
       .child(line())
       .child(h_flex().flex_1().min_h(0).overflow_hidden().items_start()
         .child(v_flex().w(310).h_full().flex_none().min_h(0).overflow_hidden().border_r(1).border_color(t.border)
@@ -166,13 +253,12 @@ export class Review extends PatchPane {
             .child(totals(t,all.reduce((v,f)=>v+f.add,0),all.reduce((v,f)=>v+f.del,0))))
           .child(div().px(11).pb(8).child(Input.new(this.filter).h(29).px(9).rounded(6).border_1().border_color(t.input)
             .bg(t.background).items_center().text_size(12).text_color(t.foreground)))
-          .child(div().relative().flex_1().min_h(0)
-            .child(v_flex().id("files-changed").absolute().inset_0().px(6).overflow_y_scrollbar().track_scroll(this.scroll)
-              .children(files.map(f=>this.fileRow(f,t)))))
+          .child(this.fileList.render("files-changed",files.map(f=>this.fileRow(f,t).mx(6)),t))
           .child(h_flex().h(38).px(10).items_center().flex_none().border_t(1).border_color(t.border)
             .child(label(n?(idx+1)+" of "+n:"",t.dim,11.5).flex_1())
             .child(button("prev","","up",idx>0?cx=>move(-1,cx):null,{hint:"Previous file"}))
             .child(button("next","","down",idx+1<n?cx=>move(1,cx):null,{hint:"Next file"}))))
-        .child(div().min_w(0).flex_1().h_full().bg(t.background).child(this.patch(t))));
+        .child(div().min_w(0).flex_1().h_full().relative().overflow_hidden().bg(t.background)
+          .child(div().absolute().inset_0().child(this.patch(t)))));
   }
 }

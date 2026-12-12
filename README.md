@@ -32,7 +32,15 @@ Select a panel in the top-right corner to open the sidebar. Select it again to c
 
 ### Commit and sync
 
+Filter **Changes** by file name or relative path. Search ignores case. Click a group to collapse it, or clear the search with **Esc** or **×**. **Stage matches** and **Unstage matches** affect only matching files. **Generate** and **Commit staged** always use the entire staging area, including hidden files.
+
 **Changes** commits only staged changes. Write a message yourself or select a machine, agent, and model before choosing **Generate**. Herdr can use Codex, Claude, Pi, and Cursor when it detects them on the selected machine. It remembers your model choice for each machine and agent.
+
+Choose a message style above the editor. **Git history** (default) infers common prefixes, casing, and language from up to 12 recent non-merge subjects. It sends style hints to the agent and keeps the original subjects out of the prompt. Without a clear pattern, it requests a concise subject. **Conventional Commits** skips history and requests a message like `fix(ui): keep the commit title visible`. Herdr remembers the style per repository.
+
+The spinner and status line show generation progress. Click the editor to expand it and scroll through the draft. Use the top-right corner icon to collapse it. Generated drafts open at the subject.
+
+In an SSH workspace, use **Machine** to run the agent on the repository host, **Local**, or another connected SSH host. Herdr remembers this choice per repository host. If the agent is unavailable, choose another machine or enter the message yourself. Git commands always run on the repository host.
 
 **Generate** passes the first 12,000 JavaScript characters of the staged diff to the selected CLI. The CLI may send this content to its model provider. Check the diff for sensitive information first. You still confirm the commit manually. **Pull** only allows fast-forward updates. **Push** runs a regular Git push.
 

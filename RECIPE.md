@@ -17,7 +17,9 @@ A collapsible sidebar brings files, commits, pull requests, and issues into the 
 
 - Clicking the selected panel closes the sidebar. Each space remembers its selection. The tab bar shows a spinner for working agents, theme-colored dots for blocked and done agents, and no extra marker for idle agents.
 - **Files** searches local branches, upstream names, branches checked out elsewhere, and remote branches. The current branch comes first. Branches in use by another worktree form a separate group. Git protects local changes during branch switches.
-- **Changes** stages and unstages individual files or a whole group. Generating a message leaves the commit for the user to confirm. The sync buttons in **Git** open a confirmation dialog.
+- **Changes** groups staged and unstaged files in collapsible lists. Filter by name or relative path, ignoring case. Bulk staging and unstaging respect the filter. Generation and commits always use the full index. In SSH workspaces, let users run the agent on the repository host, locally, or on another connected host. Never switch hosts automatically. Generating a message leaves the commit for the user to confirm.
+- Default to **Git history** and infer style hints from up to 12 non-merge subjects without including their text in the prompt. Offer **Conventional Commits** and remember the choice per repository. Show a spinner and progress while generating. Expand the scrollable, wrapped editor on focus or completion and show the generated subject first.
+- In **Git**, open commit details with independent scrolling for the message, file list, and diff. Show floating thumbs without visible tracks. The sync buttons open a confirmation dialog.
 - **PR** and **Issues** offer collapsible project groups and a flat list. Search, state, and other filters work together. Hovering highlights a row. Copying a link shows a checkmark for about 1.4 seconds. Clicking the CI badge opens checks. Clicking the title opens the Markdown description. Users can expand it, restore it, or move it to a pane on the right. Esc closes the overlay. A floating scrollbar appears during scrolling.
 
 ## Built from

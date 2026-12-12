@@ -2,7 +2,11 @@ import { div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar } from "gpui-base";
 import { theme, closeOverlay, props } from "herdr";
 
-export const icon = (name,size=14) => svg("mods/"+(["up","down","refresh","commit","magic","copy","git"].includes(name)?"git-panel/":"workspace-chrome/")+name+".svg").size(size).flex_none();
+export function icon(name,size=14) {
+  const folder=["expand","restore"].includes(name)?"forge":
+    ["up","down","refresh","commit","magic","copy","git"].includes(name)?"git-panel":"workspace-chrome";
+  return svg("mods/"+folder+"/"+name+".svg").size(size).flex_none();
+}
 export const label = (text,color,size=12) => div().text_size(size).text_color(color).truncate().child(text);
 export const gap = () => div().flex_1().min_w(0);
 export const close = () => closeOverlay(props().overlay);
@@ -29,9 +33,9 @@ export function button(id,name,glyph,fn,opts={}) {
     .when(!!glyph,el=>el.child(icon(glyph)))
     .when(!!name,el=>el.child(name));
 }
-export const scroll = (id,children) => div().relative().flex_1().min_h(0)
-  .child(v_flex().id(id).size_full().overflow_y_scroll().children(children))
-  .child(Scrollbar.vertical(id).absolute().inset_0());
+export const scroll = (id,children,handle) => div().relative().flex_1().min_h(0)
+  .child(v_flex().id(id).size_full().overflow_y_scroll().when(!!handle,e=>e.track_scroll(handle)).children(children))
+  .child(Scrollbar.vertical(id).when(!!handle,e=>e.mode("hover")).absolute().inset_0());
 export const note = (text,err=true) => div().id("feedback").max_h(66).overflow_y_scrollbar().text_size(12)
   .text_color(err?theme().blocked:theme().muted).child(String(text||"").replace(/^Error: /,""));
 export const box = (id,title,subtitle) => v_flex().id(id).size_full().p(16).gap(11).bg(theme().popover)

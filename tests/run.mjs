@@ -105,7 +105,65 @@ try {
     execFileSync(process.execPath, [join(import.meta.dirname, suite)], { ...options, stdio: "inherit" });
   }
   if (values.native) {
-    for (const mod of mods) {
+    // A normal git-panel check opens the history list. Render the overlay as
+    // well, using a separate copy so the installed module stays untouched.
+    const fixture = join(home, "mods/review-check");
+    cpSync(join(home, "mods/git-panel"), fixture, { recursive: true });
+    writeFileSync(join(fixture,"main.js"), `
+      import { View } from "gpui-kit";
+      import { Review } from "./review.js";
+      export default class ReviewCheck extends View {
+        init(_, cx) {
+          const item = { id:"0123456789", title:"Test", author:"Example", time:0, parents:[] };
+          const review = this.review = new Review({ repo:{root:"/example"}, item }, cx);
+          review.loading = false;
+          review.body = "Commit message\\n".repeat(10);
+          review.files = Array.from({length:40}, (_,i)=>({path:"src/file"+i, mark:"M", add:1, del:0}));
+          review.file = review.files[0];
+          review.diff = {width:200, rows:Array.from({length:500},(_,i)=>({
+            left:"", right:String(i+1), kind:"+", content:"Sample line ".repeat(18)
+          }))};
+        }
+        render() { return this.review.render(); }
+      }
+    `);
+    const composer = join(home, "mods/composer-check");
+    cpSync(join(home, "mods/git-panel"), composer, { recursive: true });
+    writeFileSync(join(composer,"main.js"), `
+      import { View } from "gpui-kit";
+      import { h_flex } from "gpui-base";
+      import { Dialog } from "./dialogs.js";
+      import { Changes } from "./changes.js";
+      export default class ComposerCheck extends View {
+        init(_, cx) {
+          this.forms = [true, false].map(busy => {
+            const inline = new Changes(cx);
+            inline.width = busy ? 320 : 560;
+            inline.height = 600;
+            inline.repo = {root:"/example",on:busy?"SSH":null};
+            const d = inline.form = new Dialog({mode:"commit",repo:inline.repo,inline},cx);
+            d.s = {count:2,branch:"main",staged:[{mark:"M",path:"src/ui.js",add:3,del:2}],
+              changes:[{mark:"?",path:"test.js"}],conflicts:[]};
+            inline.preview.file=d.s.staged[0];
+            inline.staged=true;
+            if (busy) {
+              d.busy = "Generate";
+              d.phase = "Writing…";
+            } else {
+              d.message.set_value("fix(ui): show the subject\\n\\n" + "long body ".repeat(200));
+              d.message.set_selected_range({start:0,end:0});
+              d.expanded = true;
+              d.style = "conventional";
+            }
+            return inline;
+          });
+        }
+        render() {
+          return h_flex().children(this.forms.map((d,i)=>h_flex().id("form"+i).w(d.width).h(d.height).child(d.render())));
+        }
+      }
+    `);
+    for (const mod of [...mods, "review-check", "composer-check"]) {
       execFileSync("herdr-app", ["check", join(home, "mods", mod)], {
         ...options, stdio: "inherit", timeout: 30000,
       });

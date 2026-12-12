@@ -51,16 +51,27 @@ export async function status(repo) {
 }
 
 export const sameHead = (a,b) => a.oid === b.oid && a.branch === b.branch;
+// The Changes panel adds line counts to its rows after rendering. Compare only
+// the fields from Git's index, including mode-only updates and deletions.
+function sameIndex(current, expected) {
+  if (current.length !== expected.length) return false;
+  const byPath = new Map(expected.map(file => [file.path, file]));
+  return current.every(({path, mark, blob, mode}) => {
+    const previous = byPath.get(path);
+    return previous && previous.mark === mark && previous.blob === blob && previous.mode === mode;
+  });
+}
 export async function guard(repo, state, index = false) {
   const now = await status(repo);
   if (!sameHead(now, state) || now.upstream !== state.upstream) throw new Error("The branch changed. Reopen this window to review it.");
-  if (index && JSON.stringify(now.staged) !== JSON.stringify(state.staged)) throw new Error("Staged files changed. Refresh and review them first.");
+  if (index && !sameIndex(now.staged, state.staged)) throw new Error("Staged files changed. Refresh and review them first.");
   if (now.conflicts.length) throw new Error("Resolve the merge conflicts first.");
   return now;
 }
 export async function stage(repo,s,unstage,path) {
+  const files=Array.isArray(path)?path:path?[path]:["."];
+  if(!files.length)return;
   await guard(repo,s,true);
-  const files = path ? [path] : ["."];
   const cmd = !unstage ? ["add","-A"] : s.oid ? ["restore","--staged"] : ["rm","--cached","-r"];
   await git(repo,[...cmd,"--",...files],true);
 }
@@ -94,6 +105,38 @@ const diffFlags = ["--no-color","--no-ext-diff","--no-textconv","--no-renames"];
 export async function patch(repo,staged,file) {
   if (file?.mark === "?") return git(repo,["diff",...diffFlags,"--no-index","--","/dev/null",file.path],false,[1]);
   return git(repo,["diff",...diffFlags,...(staged?["--cached"]:[]),"--",...(file?[file.path]:[])]);
+}
+// Derive bounded, fixed-vocabulary hints here. Never include historical
+// subjects, scopes or ticket IDs in the prompt sent to another machine.
+export async function historyStyle(repo,oid) {
+  if(!oid)return "";
+  const raw=await git(repo,["log","-12","--no-merges","--no-show-signature","--format=%s","-z",oid,"--"]);
+  const titles=raw.split("\0").map(s=>s.trim()).filter(Boolean);
+  if(!titles.length)return "";
+  const majority=(rows,re)=>rows.filter(s=>re.test(s)).length>rows.length/2;
+  const hints=[];
+  const emoji=/^(?::[\w+-]+:|\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*)\s*/u;
+  if(majority(titles,emoji))hints.push("Start with one relevant emoji.");
+  const subjects=titles.map(t=>t.replace(emoji,""));
+  const typed=/^[a-z]+(?:\([^)]+\))?!?:\s*/i, bracket=/^\[[^\]]+\]\s*/;
+  if(majority(subjects,typed)) {
+    hints.push(majority(subjects,/^[a-z]+\(/i)?"Use type(scope): description with a relevant scope.":"Use type: description.");
+    if(majority(subjects,/^(?:feat|fix|docs|chore|build|refactor|test|perf|ci|style|revert)[(:!]/))
+      hints.push("Choose a lowercase Conventional Commits type.");
+  } else if(majority(subjects,bracket))hints.push("Use [area] description with a relevant area.");
+  const descriptions=subjects.map(t=>t.replace(typed,"").replace(bracket,""));
+  const uses=re=>majority(descriptions,re);
+  if(uses(/[ぁ-ヿ]/))hints.push("Write in Japanese.");
+  else if(uses(/[가-힣]/))hints.push("Write in Korean.");
+  else if(uses(/[\u3400-\u9fff]/))hints.push("Write in Chinese.");
+  else {
+    if(uses(/^(add|fix|remove|update|use|support|improve|refactor|make|enable|allow|bump|change|set|avoid|replace)\b/i))
+      hints.push("Write in English with an imperative verb.");
+    if(uses(/^[A-Z][a-z]/))hints.push("Capitalize the description.");
+    else if(uses(/^[a-z]/))hints.push("Start the description with lowercase.");
+  }
+  if(uses(/[.。]$/))hints.push("End the subject with a period.");
+  return hints.join(" ");
 }
 export async function history(repo,s,all,n) {
   if (!s.oid && !all) return [];

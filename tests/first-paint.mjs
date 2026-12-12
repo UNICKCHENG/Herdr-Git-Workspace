@@ -32,7 +32,7 @@ for (const [id, path, name] of [
     timer: { every() {}, after(ms, fn) { timers.push({ms, fn}); } },
   };
   const context = vm.createContext({
-    View: class {}, props: () => ({}), checking: () => false,
+    View: class {}, ScrollHandle: {new:()=>({scroll_to_item(){}})}, props: () => ({}), checking: () => false,
     theme: () => ({}), window: () => ({}), appWindow: () => ({}),
     focused: () => ({cwd:"/project"}), spaces: () => [], lastSwitch: () => null,
     layout: () => ({id:"panel",children:[{active:id}]}), revision: () => 0,

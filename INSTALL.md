@@ -18,7 +18,7 @@ On Linux, you can also verify the archive with `sha256sum -c "$archive.sha256"`.
 
 - The mods read project files and run Git and directory scans locally or on connected SSH hosts. Staging, switching branches, committing, and syncing can change repository state.
 - The **PR** and **Issues** panels use authenticated `gh` or `glab` sessions to contact your hosting service. Local Git operations work without a hosting account.
-- **Generate** passes the first 12,000 JavaScript characters of your staged diff to the agent CLI you select. The CLI may send them to a model provider. Check for sensitive content before using this feature.
+- **Generate** passes the first 12,000 JavaScript characters of your staged diff to the agent CLI on the selected machine. **Git history** also includes style hints inferred from recent commit subjects and omits the original subjects. The CLI may send this content to a model provider. Check for sensitive content before using this feature.
 
 ## Install with a coding agent
 

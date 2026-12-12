@@ -1,6 +1,6 @@
 import {div} from "gpui-kit";
-import {h_flex,v_flex} from "gpui-base";
-import {theme,checking,window as appWindow,layout,openOverlay,watchFolder} from "herdr";
+import {h_flex,v_flex,Input,ScrollHandle} from "gpui-base";
+import {theme,checking,window as appWindow,layout,openOverlay,watchFolder,settings} from "herdr";
 import {location,findRepo,status,git,patch} from "./git.js";
 import {Dialog} from "./dialogs.js";
 import {PatchPane,parseDiff} from "./review.js";
@@ -10,7 +10,7 @@ const active=n=>n?.id==="panel"?!n.hidden&&n.children?.[0]?.active==="changes":n
 const drafts=globalThis[Symbol.for("git-panel.drafts")]??=new Map();
 export class Changes {
   constructor(cx) {
-    this.width=360;this.preview=new PatchPane();
+    this.width=360;this.preview=new PatchPane();this.listScroll=ScrollHandle.new();
     if(checking())return;
     this.tick(cx);
     cx.timer.every(700,cx=>this.tick(cx));
@@ -36,12 +36,10 @@ export class Changes {
         this.repo=repo;
         const draftKey=JSON.stringify([repo.on,repo.root,s.branch||s.oid]);
         if(!this.form||this.draftKey!==draftKey) {
-          this.draftKey=draftKey;this.preview=new PatchPane();
-          const form=this.form=new Dialog({mode:"commit",repo,head:s,inline:this},cx);
+          this.draftKey=draftKey;this.preview=new PatchPane(this.preview.area);
+          const saveDraft=v=>{if(v)drafts.set(draftKey,v);else drafts.delete(draftKey);};
+          const form=this.form=new Dialog({mode:"commit",repo,head:s,inline:this,saveDraft},cx);
           form.message.set_value(drafts.get(draftKey)||"");
-          form.message.on("change",(_e,cx)=>{
-            const v=form.message.value(); if(v)drafts.set(draftKey,v);else drafts.delete(draftKey);cx.notify();
-          });
         }
         this.update(s,cx);
         if(!repo.on&&!this.watch) {
@@ -53,12 +51,17 @@ export class Changes {
       finally{if(this.token===token){this.loading=false;cx.notify();}}
     });
   }
+  selectVisible(cx,refresh=false) {
+    const all=this.form.groups().flatMap(g=>g.items.map(f=>({f,staged:g.key==="staged"})));
+    const choice=all.find(x=>this.selected(x.f,x.staged))||all.find(x=>x.f.path===this.preview.file?.path)||all[0];
+    if(choice){
+      if(refresh||!this.selected(choice.f,choice.staged))this.pick(choice.f,choice.staged,cx,!refresh);
+    }else if(this.preview.file)this.preview=new PatchPane(this.preview.area);
+  }
   update(s,cx) {
     this.form.s=s;
+    this.selectVisible(cx,true);
     const groups=[{list:s.staged,staged:true},{list:[...s.conflicts,...s.changes],staged:false}];
-    const all=groups.flatMap(g=>g.list.map(f=>({f,staged:g.staged})));
-    const choice=all.find(x=>this.selected(x.f,x.staged))||all.find(x=>x.f.path===this.preview.file?.path)||all[0];
-    if(choice)this.pick(choice.f,choice.staged,cx);else this.preview=new PatchPane();
     const repo=this.repo;
     for(const group of groups)if(group.list.length)cx.spawn(async cx=>{
       try {
@@ -74,14 +77,19 @@ export class Changes {
     });
   }
   selected(f,staged){return this.preview.file?.path===f.path&&this.staged===staged;}
-  pick(f,staged,cx) {
+  pick(f,staged,cx,typing=false) {
+    this.pendingPreview?.cancel();this.pendingPreview=null;
     const same=this.selected(f,staged);
-    if(!same)this.preview=new PatchPane();
+    if(!same){
+      this.preview.area.reset();
+      this.preview=new PatchPane(this.preview.area);
+    }
     const pane=this.preview;
     pane.file=f;this.staged=staged;pane.prefix=staged?"index":"tree";
     if(!pane.diff)pane.diffHint=delayedHint(cx,()=>this.preview===pane && pane.file===f && !pane.diff && !pane.error);
     const repo=this.repo;
-    cx.spawn(async cx=>{
+    const load=cx=>cx.spawn(async cx=>{
+      if(this.preview!==pane||pane.file!==f)return;
       try {
         const d=parseDiff(await patch(repo,staged,f));
         if(this.preview!==pane||pane.file!==f)return;
@@ -90,31 +98,52 @@ export class Changes {
       }catch(e){if(pane.file===f)pane.error=String(e);}
       cx.notify();
     });
+    if(typing)this.pendingPreview=cx.timer.after(110,load);else load(cx);
     cx.notify();
+  }
+  searchBar(t,form,count) {
+    const clear=cx=>{form.search.set_value("");form.filterFiles(cx);form.search.focus();};
+    return h_flex().id("change-search").mx(10).mb(5).h(30).px(8).gap(7).items_center().flex_none()
+      .rounded(7).border_1().border_color(form.searching?t.accent:t.border).bg(t.background)
+      .on_key_down((e,cx)=>{if(e.key==="escape"&&form.search.value()){cx.stop_propagation();clear(cx);}})
+      .child(icon("search",14).text_color(t.muted))
+      .child(Input.new(form.search).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground)
+        .accessibility_label("Filter files by name or path"))
+      .when(!!form.search.value(),e=>e.child(label(count+" / "+form.s.count,t.muted,11).flex_none())
+        .child(button("clear-search","","x",clear,{hint:"Clear search",h:22})));
   }
   render(cx) {
     if(!checking() && this.key!==JSON.stringify(location()))this.tick(cx);
     const t=theme(),form=this.form,s=form?.s,repo=this.repo;
-    const draw=()=>v_flex().flex_1().min_h(0).px(6).child(form.files(t,!!form.busy||!!s.conflicts.length));
+    const groups=s?form.groups():[];
+    const count=form?.query?new Set(groups.flatMap(g=>g.items.map(f=>f.path))).size:s?.count;
+    const listHeight=groups.reduce((h,g)=>h+32+(form.folded.has(g.key)?0:Math.min(g.items.length,500)*30),0);
     return v_flex().size_full().id("changes-inline").text_size(13).text_color(t.foreground).overflow_hidden()
-      .on_size_change(({width},cx)=>{if(this.width!==width){this.width=width;cx.notify();}})
-      .child(h_flex().px(12).h(44).items_center().flex_none().gap(9)
-        .child(div().font_medium().child("Changes"))
-        .when(!!s,e=>e.child(label(String(s.count),t.dim)))
+      .on_size_change(({width,height},cx)=>{
+        const zoom=settings().zoom||1;
+        this.width=width/zoom;this.height=height/zoom;cx.notify();
+      })
+      .child(h_flex().pl(12).pr(8).h(42).items_center().flex_none().gap(7)
+        .child(div().font_semibold().child("Changes"))
+        .when(!!s,e=>e.child(label(String(s.count),t.muted,11).rounded(5).bg(t.raised).px(5).py(1)))
         .child(div().flex_1().min_w(0))
-        .when(!!s,e=>e.child(h_flex().gap(5).items_center().id("branch").max_w(this.width*0.46).cursor_pointer()
+        .when(!!s,e=>e.child(h_flex().gap(5).px(6).h(26).rounded(5).items_center().id("branch").max_w(this.width*0.46).cursor_pointer()
+          .hover(el=>el.bg(t.hover)).tooltip(s.branch||"Detached HEAD")
           .on_click(()=>openOverlay({mod:"files-git",kind:"dialog",width:580,height:500,props:{branchPicker:{...repo,branch:s.branch}}}))
           .child(icon("git-branch",13).text_color(t.accent)).child(label(s.branch||"Detached HEAD",t.muted).min_w(0)).child(icon("chevron-down",12).text_color(t.dim))))
         .child(button("refresh","","refresh",this.loading||form?.busy?null:cx=>{if(form)form.error="";this.refresh(cx);},{hint:"Refresh changes"})))
-      .child(line())
+      .when(!!s?.count,e=>e.child(this.searchBar(t,form,count)))
       .when(!!this.error,e=>e.child(div().p(12).child(note(this.error))))
       .when(!s&&this.loading&&this.loadingHint?.(),e=>e.child(div().p(14).child(label("Reading changes…",t.muted))))
       .when(!!s,e=>e
         .child(v_flex().min_h(0).flex_1()
-          .when(!!s.count,a=>a
-            .child(v_flex().flex_1().min_h(60).max_h(Math.min(258,45*(Number(!!s.staged.length)+Number(!!s.changes.length)+Number(!!s.conflicts.length))+30*(s.staged.length+s.changes.length+s.conflicts.length))).child(draw()))
+          .when(!!count,a=>a
+            .child(v_flex().flex_1().min_h(32).max_h(Math.min(280,listHeight+6)).px(6).pb(4)
+              .child(form.files(t,!!form.busy||!!s.conflicts.length,groups)))
             .child(line())
             .child(div().flex_1().min_h(0).bg(t.background).child(this.preview.patch(t))))
+          .when(!!s.count&&!count,a=>a.child(v_flex().flex_1().gap(7).items_center().justify_center()
+            .child(icon("search",20).text_color(t.dim)).child(label("No matching files",t.muted,13))))
           .when(!s.count,a=>a.child(v_flex().flex_1().gap(10).items_center().justify_center()
             .child(icon("circle-check",24).text_color(t.ansi2))
             .child(label("Working tree clean",t.muted,13)).child(label(repo.root.split("/").pop(),t.dim)))))
