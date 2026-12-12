@@ -6,7 +6,7 @@ const pending=[];
 const cx={spawn:fn=>pending.push(fn(cx)),notify:()=>{}};
 const drain=async()=>{while(pending.length)await pending.shift()};
 const input={new:()=>({text:"",on(k,fn){this[k]=fn},set_value(v){this.text=v;this.change?.({},cx)},value(){return this.text}})};
-const src=readFileSync("mods/git-panel/dialogs.js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
+const src=readFileSync("mods/herdr-git-workspace-git/dialogs.js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
 const agents=[{key:"pi"},{key:"codex"}];
 const {Dialog}=vm.runInNewContext(src+';({Dialog})',{localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},checking:()=>false,installed:async()=>agents,models:async()=>["test"],InputState:input,EditorState:input,status:async()=>({}),sameHead:()=>true});
 const open=async()=>{const d=new Dialog({mode:"commit",repo:{on:"server-A"},head:{}},cx);await drain();return d};

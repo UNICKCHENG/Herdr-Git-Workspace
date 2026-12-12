@@ -32,7 +32,7 @@ const env=vm.createContext({
   localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)},guard:async()=>{},patch:async()=>"diff",
   generate:async()=>text,
 });
-const source=name=>readFileSync("mods/git-panel/"+name+".js","utf8")
+const source=name=>readFileSync("mods/herdr-git-workspace-git/"+name+".js","utf8")
   .replace(/^import .*$/gm,"").replaceAll("export ","");
 const Dialog=vm.runInContext(source("ui")+"\n"+source("dialogs")+"\n;Dialog",env);
 const inline={width:360,height:640};
@@ -46,7 +46,7 @@ const byId=id=>nodes.find(n=>n.calls.get("id")?.[0]===id)?.calls;
 const field=()=>nodes.find(n=>n.kind===form.message).calls;
 draw();
 assert(byId("message-placeholder"));
-assert(nodes.some(n=>n.kind==="mods/forge/expand.svg"));
+assert(nodes.some(n=>n.kind==="mods/herdr-git-workspace-forge/expand.svg"));
 assert.equal(byId("message-size").get("tooltip")[0],"Expand commit message");
 assert.equal(form.style,"history");
 const lastAction=()=>nodes.find(n=>n.node===byId("agent-bar").get("child")[0]).calls.get("id")[0];
@@ -81,7 +81,7 @@ assert(field().has("size_full"));
 const expanded=byId("message-viewport").get("h")[0];
 assert(expanded>130 && expanded<inline.height/2);
 assert(byId("message-viewport").has("overflow_hidden"));
-assert(nodes.some(n=>n.kind==="mods/forge/restore.svg"));
+assert(nodes.some(n=>n.kind==="mods/herdr-git-workspace-forge/restore.svg"));
 assert.equal(byId("message-size").get("tooltip")[0],"Collapse commit message");
 byId("message-size").get("on_click")[0]({},cx);
 draw();

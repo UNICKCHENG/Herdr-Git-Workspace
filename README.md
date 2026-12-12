@@ -32,8 +32,6 @@
 | :---: | :---: |
 | [![Changed files and numbered diff for one commit](docs/thumbnails/commit.png)](docs/screenshots/commit.png) | [![Pull request description beside the terminal and list](docs/thumbnails/reader.png)](docs/screenshots/reader.png) |
 
-*Select a preview to open the 3840 × 2400 image. All examples use fictional data.*
-
 ## Installation
 
 Open Herdr App once and make sure Git is installed on the repository host. Review [what the mods can access](INSTALL.md#what-the-mods-can-access), then choose one installation method.
@@ -52,17 +50,17 @@ Paste this into your coding agent. If you use a [custom App directory](INSTALL.m
 
 ```text
 Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/UNICKCHENG/Herdr-Git-Workspace
-Install the complete Herdr-Git-Workspace layout (git-files) and all four mods. Review RECIPE.md and the code first. Preserve existing files and check each mod before switching layouts.
+Install the complete Herdr-Git-Workspace layout (herdr-git-workspace) and all four mods. Review RECIPE.md and the code first. Preserve existing files and check each mod before switching layouts.
 ```
 
 ### Manual installation
 
 1. Download the ZIP and checksum from [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases/latest). [Verify and extract the archive](INSTALL.md#install-manually).
 2. Copy the four folders inside `mods/` to `~/.config/herdr-app/mods/`.
-3. Copy `layouts/git-files.json` to `~/.config/herdr-app/layouts/`.
+3. Copy `layouts/herdr-git-workspace.json` to `~/.config/herdr-app/layouts/`.
 
 > [!NOTE]
-> On first use, [check the four mods](INSTALL.md#verify-and-activate), then select **Herdr-Git-Workspace** in Settings or run `herdr-app do layout.switch --name git-files` while Herdr App is open.
+> On first use, [check the four mods](INSTALL.md#verify-and-activate), then select **Herdr-Git-Workspace** in Settings or run `herdr-app do layout.switch --name herdr-git-workspace` while Herdr App is open.
 
 ## Usage
 
@@ -105,13 +103,13 @@ If you installed via the CLI, run the following command. Herdr App reloads the l
 herdr plugin update herdr-git-workspace
 ```
 
-For manual or agent installs, local edits, and rollbacks, see the [upgrade guide](INSTALL.md#upgrade-or-roll-back).
+Upgrading from **v0.2.0 or earlier**? The new layout and mods install alongside the old ones. Run `herdr-app do layout.switch --name herdr-git-workspace` once to select the new layout. See the [upgrade guide](INSTALL.md#upgrade-or-roll-back) for cleanup and manual upgrades.
 
 ## Uninstall
 
 1. Switch to another layout in Herdr App Settings.
-2. Open your App directory (default `~/.config/herdr-app/`) and delete `layouts/git-files.json`.
-3. Under `mods/`, delete `sheet-git`, `files-git`, `git-panel`, and `forge`. Keep any folders used by other layouts.
+2. Open your App directory (default `~/.config/herdr-app/`) and delete `layouts/herdr-git-workspace.json`.
+3. Under `mods/`, delete `herdr-git-workspace-tabs`, `herdr-git-workspace-files`, `herdr-git-workspace-git`, and `herdr-git-workspace-forge`. Keep any folders used by other layouts.
 4. **If you installed via the CLI**, run `herdr plugin uninstall herdr-git-workspace`. This command only unregisters the installer.
 
 See [uninstall commands](INSTALL.md#uninstall) for macOS and Linux.

@@ -50,17 +50,17 @@ herdr plugin install UNICKCHENG/Herdr-Git-Workspace
 
 ```text
 Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/UNICKCHENG/Herdr-Git-Workspace
-Install the complete Herdr-Git-Workspace layout (git-files) and all four mods. Review RECIPE.md and the code first. Preserve existing files and check each mod before switching layouts.
+Install the complete Herdr-Git-Workspace layout (herdr-git-workspace) and all four mods. Review RECIPE.md and the code first. Preserve existing files and check each mod before switching layouts.
 ```
 
 ### 手动安装
 
 1. 从 [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases/latest) 下载 ZIP 和校验文件，[校验并解压](INSTALL.md#install-manually)。
 2. 将 `mods/` 下的四个文件夹复制到 `~/.config/herdr-app/mods/`。
-3. 将 `layouts/git-files.json` 复制到 `~/.config/herdr-app/layouts/`。
+3. 将 `layouts/herdr-git-workspace.json` 复制到 `~/.config/herdr-app/layouts/`。
 
 > [!NOTE]
-> 首次使用时，先[检查四个 mod](INSTALL.md#verify-and-activate)，然后在设置中选择 **Herdr-Git-Workspace**，也可以在 Herdr App 运行时执行 `herdr-app do layout.switch --name git-files` 切换布局。
+> 首次使用时，先[检查四个 mod](INSTALL.md#verify-and-activate)，然后在设置中选择 **Herdr-Git-Workspace**，也可以在 Herdr App 运行时执行 `herdr-app do layout.switch --name herdr-git-workspace` 切换布局。
 
 ## 使用指南
 
@@ -103,13 +103,13 @@ Install the complete Herdr-Git-Workspace layout (git-files) and all four mods. R
 herdr plugin update herdr-git-workspace
 ```
 
-手动安装或通过 Agent 安装的用户，请参阅[升级与回滚](INSTALL.md#upgrade-or-roll-back)。该指南也说明了如何处理本地修改。
+从 **v0.2.0 或更早版本**升级时，新旧布局和 mod 会并存。请执行一次 `herdr-app do layout.switch --name herdr-git-workspace` 切换到新布局。旧版清理和手动升级步骤见[升级与回滚](INSTALL.md#upgrade-or-roll-back)。
 
 ## 卸载
 
 1. 在 Herdr App 设置中切换到其他布局。
-2. 打开 App 配置目录（默认为 `~/.config/herdr-app/`），删除 `layouts/git-files.json`。
-3. 在 `mods/` 下删除 `sheet-git`、`files-git`、`git-panel` 和 `forge` 四个目录。其他布局仍在使用的目录请保留。
+2. 打开 App 配置目录（默认为 `~/.config/herdr-app/`），删除 `layouts/herdr-git-workspace.json`。
+3. 在 `mods/` 下删除 `herdr-git-workspace-tabs`、`herdr-git-workspace-files`、`herdr-git-workspace-git` 和 `herdr-git-workspace-forge` 四个目录。其他布局仍在使用的目录请保留。
 4. **如果通过 CLI 安装**，再执行 `herdr plugin uninstall herdr-git-workspace`。这条命令仅取消安装器注册，不会删除 App 中的文件。
 
 macOS 和 Linux 用户也可以直接运行[卸载命令](INSTALL.md#uninstall)。

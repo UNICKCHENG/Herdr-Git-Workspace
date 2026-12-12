@@ -7,7 +7,7 @@ import {PatchPane,parseDiff} from "./review.js";
 import {button,icon,line,label,note,delayedHint} from "./ui.js";
 
 const active=n=>n?.id==="panel"?!n.hidden&&n.children?.[0]?.active==="changes":n?.children?.some(active);
-const drafts=globalThis[Symbol.for("git-panel.drafts")]??=new Map();
+const drafts=globalThis[Symbol.for("herdr-git-workspace-git.drafts")]??=new Map();
 export class Changes {
   constructor(cx) {
     this.width=360;this.preview=new PatchPane();this.listScroll=ScrollHandle.new();
@@ -129,7 +129,7 @@ export class Changes {
         .child(div().flex_1().min_w(0))
         .when(!!s,e=>e.child(h_flex().gap(5).px(6).h(26).rounded(5).items_center().id("branch").max_w(this.width*0.46).cursor_pointer()
           .hover(el=>el.bg(t.hover)).tooltip(s.branch||"Detached HEAD")
-          .on_click(()=>openOverlay({mod:"files-git",kind:"dialog",width:580,height:500,props:{branchPicker:{...repo,branch:s.branch}}}))
+          .on_click(()=>openOverlay({mod:"herdr-git-workspace-files",kind:"dialog",width:580,height:500,props:{branchPicker:{...repo,branch:s.branch}}}))
           .child(icon("git-branch",13).text_color(t.accent)).child(label(s.branch||"Detached HEAD",t.muted).min_w(0)).child(icon("chevron-down",12).text_color(t.dim))))
         .child(button("refresh","","refresh",this.loading||form?.busy?null:cx=>{if(form)form.error="";this.refresh(cx);},{hint:"Refresh changes"})))
       .when(!!s?.count,e=>e.child(this.searchBar(t,form,count)))

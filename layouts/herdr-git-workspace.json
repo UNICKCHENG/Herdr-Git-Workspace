@@ -296,7 +296,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "sheet-git"
+            "mod": "herdr-git-workspace-tabs"
           },
           "size": {
             "px": 46
@@ -362,7 +362,7 @@
                           "id": "files",
                           "type": "block",
                           "content": {
-                            "mod": "files-git",
+                            "mod": "herdr-git-workspace-files",
                             "props": {
                               "bare": true
                             }
@@ -372,7 +372,7 @@
                           "id": "changes",
                           "type": "block",
                           "content": {
-                            "mod": "git-panel",
+                            "mod": "herdr-git-workspace-git",
                             "props": {
                               "role": "changes"
                             }
@@ -382,14 +382,14 @@
                           "id": "git",
                           "type": "block",
                           "content": {
-                            "mod": "git-panel"
+                            "mod": "herdr-git-workspace-git"
                           }
                         },
                         {
                           "id": "prs",
                           "type": "block",
                           "content": {
-                            "mod": "forge",
+                            "mod": "herdr-git-workspace-forge",
                             "props": {
                               "kind": "prs"
                             }
@@ -399,7 +399,7 @@
                           "id": "issues",
                           "type": "block",
                           "content": {
-                            "mod": "forge",
+                            "mod": "herdr-git-workspace-forge",
                             "props": {
                               "kind": "issues"
                             }
@@ -469,5 +469,5 @@
     12,
     16
   ],
-  "preview": "mods/sheet-git/preview.svg"
+  "preview": "mods/herdr-git-workspace-tabs/preview.svg"
 }

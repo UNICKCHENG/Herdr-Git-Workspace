@@ -33,7 +33,7 @@ const exec=async(cmd,args,opts)=>{
   return {code:0,stdout:"Add tracked file"};
 };
 function load(file,names,env={}){
-  const code=readFileSync("mods/git-panel/"+file+".js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
+  const code=readFileSync("mods/herdr-git-workspace-git/"+file+".js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
   return vm.runInNewContext(code+"\n;({"+names+"})",env);
 }
 const api=load("git","status,git,patch,guard,stage,historyStyle",{exec});

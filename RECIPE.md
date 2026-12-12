@@ -24,15 +24,15 @@ A collapsible Git sidebar sits beside the active terminal in Herdr App. It follo
 
 ## Built from
 
-Start with Herdr's `main` layout. Save it as `layouts/git-files.json` with the root title `Herdr-Git-Workspace`. Keep `sheet-side` on the left, mount `sheet-git` above the workspace, and retain the active tab and `sheet-pane` in the center. The right-hand `panel` contains a `panel-body` stack.
+Start with Herdr's `main` layout. Save it as `layouts/herdr-git-workspace.json` with the root title `Herdr-Git-Workspace`. Keep `sheet-side` on the left, mount `herdr-git-workspace-tabs` above the workspace, and retain the active tab and `sheet-pane` in the center. The right-hand `panel` contains a `panel-body` stack.
 
 | Stack node | Mod | Props |
 | --- | --- | --- |
-| `files` | `files-git` | `{"bare":true}` |
-| `changes` | `git-panel` | `{"role":"changes"}` |
-| `git` | `git-panel` | Defaults |
-| `prs` | `forge` | `{"kind":"prs"}` |
-| `issues` | `forge` | `{"kind":"issues"}` |
+| `files` | `herdr-git-workspace-files` | `{"bare":true}` |
+| `changes` | `herdr-git-workspace-git` | `{"role":"changes"}` |
+| `git` | `herdr-git-workspace-git` | Defaults |
+| `prs` | `herdr-git-workspace-forge` | `{"kind":"prs"}` |
+| `issues` | `herdr-git-workspace-forge` | `{"kind":"issues"}` |
 
 Use Herdr's `spaces`, `panes`, and `focused` to identify the workspace and host. Use `theme` for colors and `exec` for commands. Switch panels with `layout.select`, display details with `openOverlay`, and move them to the right with `pane.split`. The file tree uses `watchFolder`. The worktree picker uses the built-in `worktree` mod. Tint bundled SVGs and Herdr icons with the current theme.
 

@@ -3,7 +3,7 @@ import {readFileSync, mkdirSync, mkdtempSync, writeFileSync, unlinkSync} from 'n
 import {resolve,dirname} from 'node:path';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-const src=readFileSync('mods/files-git/main.js','utf8');
+const src=readFileSync('mods/herdr-git-workspace-files/main.js','utf8');
 const {indexChanges,gitColor} = vm.runInNewContext(src.slice(src.indexOf('const under ='),src.indexOf('async function directory'))+';({indexChanges,gitColor})');
 const cwd=resolve(mkdtempSync('scratch/repo-'));
 const git=(...args)=>execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgSign=false',...args],{cwd,encoding:'utf8'});

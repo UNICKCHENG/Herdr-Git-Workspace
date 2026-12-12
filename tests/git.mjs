@@ -11,7 +11,7 @@ const exec=async(cmd,args,opts)=>{
   const p=spawnSync(cmd,args,{cwd:opts.cwd,encoding:"utf8"});
   return {code:p.status,stdout:p.stdout,stderr:p.stderr};
 };
-const module=(name,vars,obj={})=>vm.runInNewContext(readFileSync("mods/git-panel/"+name+".js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","")+"\n;({"+vars+"})",obj);
+const module=(name,vars,obj={})=>vm.runInNewContext(readFileSync("mods/herdr-git-workspace-git/"+name+".js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","")+"\n;({"+vars+"})",obj);
 const {stage,status,patch,target,sync,commit,history}=module("git","stage,status,patch,target,sync,commit,history",{exec});
 const {lanes}=module("ui","lanes");
 run("init","-q","-b","main");

@@ -3,7 +3,7 @@ import { h_flex, v_flex, Input, InputState, ScrollHandle, Scrollbar } from "gpui
 import { exec, openOverlay, closeOverlay, theme, props, checking } from "herdr";
 
 const icon = (name, size = 14) => svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
-const changed = Symbol.for("files-git.last-switch");
+const changed = Symbol.for("herdr-git-workspace-files.last-switch");
 export const lastSwitch = () => globalThis[changed];
 
 export async function repository(cwd, on) {
@@ -23,7 +23,7 @@ function worktrees({root, on}) {
 }
 
 export function openBranches(repo) {
-  openOverlay({ mod: "files-git", kind: "dialog", width: 580, height: 500, props: { branchPicker: repo } });
+  openOverlay({ mod: "herdr-git-workspace-files", kind: "dialog", width: 580, height: 500, props: { branchPicker: repo } });
 }
 
 export function gitBar(repo, t) {

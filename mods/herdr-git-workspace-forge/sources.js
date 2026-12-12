@@ -5,7 +5,7 @@ export function location() {
   const s=spaces().find(s=>s.active),f=focused(),p=f?.pane&&panes().find(p=>p.pane===f.pane);
   const on=f?.pane===null?(f.terminal?.includes("/")?f.terminal.split("/")[0]:null):s?.machine??null;
   const tab=JSON.stringify([s?.id,f?.tab]);
-  if(p?.mod==="forge"&&lastFolders.has(tab))return lastFolders.get(tab);
+  if(p?.mod==="herdr-git-workspace-forge"&&lastFolders.has(tab))return lastFolders.get(tab);
   const at={root:p?.cwd||f?.cwd||s?.folder,on};
   if(at.root&&f?.tab&&!p?.mod)lastFolders.set(tab,at);
   if(lastFolders.size>40)lastFolders.delete(lastFolders.keys().next().value);
@@ -107,8 +107,8 @@ export async function scan(at) {
   return {projects:[...projects.values()].sort((a,b)=>a.key.localeCompare(b.key)),count:data.repos.length,unlinked,shared,skipped:data.skipped};
 }
 
-const hosts=globalThis[Symbol.for("herdr.forge.hosts")]??=new Map();
-const routes=globalThis[Symbol.for("herdr.forge.routes")]??=new Map();
+const hosts=globalThis[Symbol.for("herdr-git-workspace-forge.hosts")]??=new Map();
+const routes=globalThis[Symbol.for("herdr-git-workspace-forge.routes")]??=new Map();
 const routeKey=(key,on)=>JSON.stringify([key,on]);
 const same=(a,b)=>a?.cli===b?.cli&&a?.on===b?.on;
 async function* candidates(project,on) {

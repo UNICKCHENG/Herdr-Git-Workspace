@@ -3,7 +3,7 @@ import { h_flex,v_flex,InputState,Input,Popover,TextView,ScrollHandle,Scrollbar 
 import { props,theme,checking,layout,window as win,openOverlay,closeOverlay,notify,nextCommand,run,focused,panes,settings } from "herdr";
 import { location,scan,currentProjects,loadProjects,resetHosts,description } from "./sources.js";
 
-const glyph=(n,size=14)=>svg("mods/"+(["search","x","chevron-down","chevron-right","check","clock","folder","server","monitor","layers","git-branch"].includes(n)?"workspace-chrome":"forge")+"/"+n+".svg").size(size).flex_none();
+const glyph=(n,size=14)=>svg("mods/"+(["search","x","chevron-down","chevron-right","check","clock","folder","server","monitor","layers","git-branch"].includes(n)?"workspace-chrome":"herdr-git-workspace-forge")+"/"+n+".svg").size(size).flex_none();
 const txt=(s,c,size=12)=>div().text_size(size).text_color(c).truncate().child(String(s));
 const spacer=()=>div().flex_1().min_w(0);
 const rule=t=>div().flex_none().h(1).bg(t.border);
@@ -16,9 +16,9 @@ const relative=ms=>{
   return !Number.isFinite(s)?"":s<60?"now":s<3600?Math.floor(s/60)+"m":s<86400?Math.floor(s/3600)+"h":s<604800?Math.floor(s/86400)+"d":s<31536000?Math.floor(s/604800)+"w":Math.floor(s/31536000)+"y";
 };
 const shown=(n,k)=>n?.id==="panel"?!n.hidden&&n.children?.[0]?.active===k:n?.children?.some(c=>shown(c,k));
-const listCache=globalThis[Symbol.for("forge.lists")]??=new Map();
-const descriptions=globalThis[Symbol.for("forge.body.v1")]??=new Map();
-const scans=globalThis[Symbol.for("forge.scans")]??=new Map();
+const listCache=globalThis[Symbol.for("herdr-git-workspace-forge.lists")]??=new Map();
+const descriptions=globalThis[Symbol.for("herdr-git-workspace-forge.body.v1")]??=new Map();
+const scans=globalThis[Symbol.for("herdr-git-workspace-forge.scans")]??=new Map();
 const btn=(id,icon,name,hint,fn,on=false)=>{
   const t=theme();
   return h_flex().id(id).h(27).px(name?8:6).gap(6).items_center().flex_none().rounded(6)
@@ -192,7 +192,7 @@ export default class Forge extends View {
 
   rows(){return [...this.pages.values()].flatMap(p=>p.rows||[]);}
   open(item) {
-    openOverlay({mod:"forge",kind:"dialog",frame:"none",width:0.94,height:0.94,props:{item,kind:this.kind,on:this.at.on}});
+    openOverlay({mod:"herdr-git-workspace-forge",kind:"dialog",frame:"none",width:0.94,height:0.94,props:{item,kind:this.kind,on:this.at.on}});
   }
   menu(id,trigger,entries,select,w=210) {
     const t=theme();
@@ -386,9 +386,9 @@ export default class Forge extends View {
     try {
       const before=new Set(panes().map(p=>p.pane));
       this.moving=true;this.moveError="";
-      run("pane.split",{pane:target,direction:"right",mod:"forge",props:{item:this.item,kind:this.kind,on:this.on}});
+      run("pane.split",{pane:target,direction:"right",mod:"herdr-git-workspace-forge",props:{item:this.item,kind:this.kind,on:this.on}});
       const verify=(cx,n)=>{
-        const opened=panes().find(p=>p.tab===f.tab&&p.mod==="forge"&&!before.has(p.pane));
+        const opened=panes().find(p=>p.tab===f.tab&&p.mod==="herdr-git-workspace-forge"&&!before.has(p.pane));
         if(opened){closeOverlay(this.overlay);return;}
         if(n>0){cx.timer.after(80,cx=>verify(cx,n-1));return;}
         this.moving=false;this.moveError="Couldn’t split this pane. Try expanding the preview.";cx.notify();
@@ -508,7 +508,7 @@ export default class Forge extends View {
       .when(Object.keys(f).length>0,e=>e.child(h_flex().id("filters-on").overflow_x_scroll().h(33).px(10).gap(5).flex_none()
         .children(Object.entries(f).map(([k,v])=>btn("remove-"+k,"x",v.length>25?"…"+v.slice(-24):v,"Remove "+v,cx=>{delete this.filters[k];this.resetScroll();cx.notify();},true)))))
       .child(rule(t))
-      .child(this.track("forge-rows",v_flex().id("forge-rows").absolute().inset_0().p(6).overflow_y_scroll().track_scroll(this.scroll).children(content)))
+      .child(this.track("herdr-git-workspace-forge-rows",v_flex().id("herdr-git-workspace-forge-rows").absolute().inset_0().p(6).overflow_y_scroll().track_scroll(this.scroll).children(content)))
       .when(!!this.showInfo,e=>e.child(v_flex().id("project-info").max_h(130).px(12).py(6).gap(4).overflow_y_scroll().bg(t.chrome)
         .children(summary.map(s=>div().text_color(t.muted).text_size(11.5).child(s)))
         .children(warnings.map(s=>div().text_color(t.ansi3).text_size(11.5).child(s)))

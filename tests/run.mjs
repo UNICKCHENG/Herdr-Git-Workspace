@@ -31,8 +31,8 @@ function testInstall() {
   assert.match(install(), /Installed 0 new files/);
   install("--check");
   const conflict = join(temp, "collision");
-  mkdirSync(join(conflict, "mods/forge"), { recursive: true });
-  const existing = join(conflict, "mods/forge/main.js");
+  mkdirSync(join(conflict, "mods/herdr-git-workspace-forge"), { recursive: true });
+  const existing = join(conflict, "mods/herdr-git-workspace-forge/main.js");
   writeFileSync(existing, "local edits");
   const fail = spawnSync(process.execPath, [installer, "--home", conflict], options);
   assert.equal(fail.status, 1);
@@ -59,10 +59,17 @@ function testPluginUpdate() {
   const update = () => spawnSync(process.execPath, command.slice(1), {
     ...options, cwd: src, env: { ...env, HERDR_APP_HOME: app },
   });
-  const mod = "mods/forge/main.js";
-  const old = "mods/forge/old.js";
-  const added = "mods/forge/added.js";
+  const mod = "mods/herdr-git-workspace-forge/main.js";
+  const old = "mods/herdr-git-workspace-forge/old.js";
+  const added = "mods/herdr-git-workspace-forge/added.js";
   const read = file => readFileSync(join(app, file), "utf8");
+  // Unprefixed names may belong to a previous release or unrelated plugins.
+  const legacy = ["layouts/git-files.json", "mods/forge/main.js", "mods/sheet-git/main.js",
+    "mods/files-git/main.js", "mods/git-panel/main.js", "mods/sheet-git/.herdr-git-workspace.json"];
+  for (const file of legacy) {
+    mkdirSync(dirname(join(app, file)), { recursive: true });
+    writeFileSync(join(app, file), "unrelated content");
+  }
   writeFileSync(join(src, old), "// old");
   assert.equal(update().status, 0);
   const original = read(mod);
@@ -84,7 +91,8 @@ function testPluginUpdate() {
   writeFileSync(join(app, mod), "// local edit");
   assert.equal(update().status, 1);
   assert.equal(read(mod), "// local edit");
-  console.log("PASS CLI updates, added and retired files, local edit protection");
+  for (const file of legacy) assert.equal(read(file), "unrelated content");
+  console.log("PASS CLI updates, added and retired files, local edits and legacy names");
 }
 
 function testPackage(path) {
@@ -107,9 +115,11 @@ function testPackage(path) {
 }
 
 function testLayout(source) {
+  assert.equal(layout, "layouts/herdr-git-workspace.json");
+  for (const name of mods) assert.match(name, /^herdr-git-workspace-/);
   const tree = JSON.parse(readFileSync(join(source, layout), "utf8"));
   assert.equal(tree.title, "Herdr-Git-Workspace");
-  assert.equal(tree.preview, "mods/sheet-git/preview.svg");
+  assert.equal(tree.preview, "mods/herdr-git-workspace-tabs/preview.svg");
   const blocks = new Map();
   function visit(node) {
     assert(!blocks.has(node.id), `Duplicate layout node: ${node.id}`);
@@ -117,8 +127,8 @@ function testLayout(source) {
     node.children?.forEach(visit);
   }
   visit(tree);
-  const expected = { files: "files-git", changes: "git-panel", git: "git-panel",
-    prs: "forge", issues: "forge", tabs: "sheet-git" };
+  const expected = { files: "herdr-git-workspace-files", changes: "herdr-git-workspace-git", git: "herdr-git-workspace-git",
+    prs: "herdr-git-workspace-forge", issues: "herdr-git-workspace-forge", tabs: "herdr-git-workspace-tabs" };
   for (const [id, mod] of Object.entries(expected)) assert.equal(blocks.get(id).mod, mod);
   for (const id of ["prs", "issues"]) assert.equal(blocks.get(id).props.kind, id);
   assert.equal(blocks.get("changes").props.role, "changes");
@@ -147,10 +157,10 @@ try {
     execFileSync(process.execPath, [join(import.meta.dirname, suite)], { ...options, stdio: "inherit" });
   }
   if (values.native) {
-    // A normal git-panel check opens the history list. Render the overlay as
+    // A normal herdr-git-workspace-git check opens the history list. Render the overlay as
     // well, using a separate copy so the installed module stays untouched.
     const fixture = join(home, "mods/review-check");
-    cpSync(join(home, "mods/git-panel"), fixture, { recursive: true });
+    cpSync(join(home, "mods/herdr-git-workspace-git"), fixture, { recursive: true });
     writeFileSync(join(fixture,"main.js"), `
       import { View } from "gpui-kit";
       import { Review } from "./review.js";
@@ -170,7 +180,7 @@ try {
       }
     `);
     const composer = join(home, "mods/composer-check");
-    cpSync(join(home, "mods/git-panel"), composer, { recursive: true });
+    cpSync(join(home, "mods/herdr-git-workspace-git"), composer, { recursive: true });
     writeFileSync(join(composer,"main.js"), `
       import { View } from "gpui-kit";
       import { h_flex } from "gpui-base";

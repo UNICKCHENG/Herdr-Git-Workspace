@@ -39,7 +39,7 @@ const exec=async(cmd,args,{on,cwd})=>{
  if(cmd==="sh")assert.doesNotMatch(r.stdout,/password|secret/);
  return {code:r.status,stdout:r.stdout,stderr:r.stderr};
 };
-const code=f=>readFileSync("mods/forge/"+f+".js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
+const code=f=>readFileSync("mods/herdr-git-workspace-forge/"+f+".js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
 const {scan,remote,loadProjects,item,description}=vm.runInNewContext(code("sources")+"\n;({scan,remote,loadProjects,item,description})",{exec});
 const {filterRows}=vm.runInNewContext(code("main").split("default class")[0]+"\n;({filterRows})",{View:class {}});
 const at={root,on:"test"};

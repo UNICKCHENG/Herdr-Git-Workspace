@@ -22,9 +22,9 @@ function render(panel, cx) {
 
 const panels = [];
 for (const [id, path, name] of [
-  ["files", "files-git/main", "Files"],
-  ["changes", "git-panel/changes", "Changes"],
-  ["git", "git-panel/main", "Git"],
+  ["files", "herdr-git-workspace-files/main", "Files"],
+  ["changes", "herdr-git-workspace-git/changes", "Changes"],
+  ["git", "herdr-git-workspace-git/main", "Git"],
 ]) {
   const timers = [];
   const cx = {
@@ -41,8 +41,8 @@ for (const [id, path, name] of [
   });
   const source = file => readFileSync("mods/" + file + ".js", "utf8")
     .replace(/^import .*$/gm, "").replaceAll("export default ", "").replaceAll("export ", "");
-  if (id !== "files") vm.runInContext(source("git-panel/ui"), context);
-  if (id === "changes") vm.runInContext(source("git-panel/review"), context);
+  if (id !== "files") vm.runInContext(source("herdr-git-workspace-git/ui"), context);
+  if (id === "changes") vm.runInContext(source("herdr-git-workspace-git/review"), context);
   const Panel = vm.runInContext(source(path) + "\n" + name, context);
   const panel = new Panel(cx);
   panel.init?.({}, cx);

@@ -25,7 +25,7 @@ const ctx=vm.createContext({
   InputState:{new:()=>({on(){},value:()=>""})},checking:()=>true,settings:()=>({zoom:1}),
   theme:()=>({accent:"#cccccc"}),View:class {},
 });
-const source=name=>readFileSync("mods/git-panel/"+name+".js","utf8")
+const source=name=>readFileSync("mods/herdr-git-workspace-git/"+name+".js","utf8")
   .replace(/^import .*$/gm,"").replaceAll("export ","");
 const {Review}=vm.runInContext(source("ui")+"\n"+source("review")+"\n;({Review})",ctx);
 const timers=[];

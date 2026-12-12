@@ -5,7 +5,7 @@ import { status, sameHead, stage, commit, sync, target, patch, guard, historySty
 import { installed, models, generate } from "./agents.js";
 import { icon, label, gap, line, button, scroll, note, box, close } from "./ui.js";
 
-const version=Symbol.for("git-panel.revision");
+const version=Symbol.for("herdr-git-workspace-git.revision");
 export const revision=()=>globalThis[version]||0;
 const changed=()=>{globalThis[version]=revision()+1;};
 const title=repo=>(repo.on||"Local")+" · "+repo.root.split("/").pop();
@@ -235,7 +235,7 @@ export class Dialog {
         rows.push(h_flex().id(title+f.path).flex_none().h(30).pl(7).pr(3).gap(6).rounded(6).items_center()
           .when(selected,e=>e.bg(t.selected)).when(!selected,e=>e.hover(s=>s.bg(t.hover)))
           .child(h_flex().id("review-"+title+f.path).h_full().items_center().gap(7).flex_1().min_w(0).cursor_pointer().tooltip(f.path)
-            .on_click((_e,cx)=>this.p.inline?this.p.inline.pick(f,staged,cx):openOverlay({mod:"git-panel",kind:"dialog",width:780,height:600,
+            .on_click((_e,cx)=>this.p.inline?this.p.inline.pick(f,staged,cx):openOverlay({mod:"herdr-git-workspace-git",kind:"dialog",width:780,height:600,
               props:{mode:"patch",repo:this.repo,file:f,staged}}))
             .child(label(f.mark,t[["?","A"].includes(f.mark)?"ansi2":["D","U"].includes(f.mark)?"ansi1":"blocked"],11).font_semibold().w(13).flex_none().text_center())
             .child(label(name,t.foreground,12.5).min_w(0).flex_initial().when(selected,e=>e.font_medium()))

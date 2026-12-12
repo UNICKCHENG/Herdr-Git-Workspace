@@ -2,8 +2,8 @@ import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const root = resolve(import.meta.dirname, "..");
-export const mods = ["files-git", "forge", "git-panel", "sheet-git"];
-export const layout = "layouts/git-files.json";
+export const mods = ["herdr-git-workspace-files", "herdr-git-workspace-forge", "herdr-git-workspace-git", "herdr-git-workspace-tabs"];
+export const layout = "layouts/herdr-git-workspace.json";
 
 export function runtimeFiles(source = root) {
   const files = [];

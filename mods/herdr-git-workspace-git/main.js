@@ -34,7 +34,7 @@ export default class Git extends View {
 
   tick(cx) {
     if(!shown(layout()) || appWindow()?.visible===false) return;
-    if(this.key!==key() || this.version!==revision() || this.branchEvent!==globalThis[Symbol.for("files-git.last-switch")] || (!this.loading && appWindow()?.active!==false && Date.now()>=this.next)) this.load(cx);
+    if(this.key!==key() || this.version!==revision() || this.branchEvent!==globalThis[Symbol.for("herdr-git-workspace-files.last-switch")] || (!this.loading && appWindow()?.active!==false && Date.now()>=this.next)) this.load(cx);
   }
   load(cx) {
     const at=location(), next=key();
@@ -42,7 +42,7 @@ export default class Git extends View {
       this.cache.clear();this.key=next; this.s=null; this.repo=null; this.rows=[]; this.limit=60;
     }
     const token={}; this.token=token;
-    this.loading=true; this.error=null; this.version=revision();this.branchEvent=globalThis[Symbol.for("files-git.last-switch")];
+    this.loading=true; this.error=null; this.version=revision();this.branchEvent=globalThis[Symbol.for("herdr-git-workspace-files.last-switch")];
     if(!this.rows.length)this.loadingHint=delayedHint(cx,()=>this.token===token && this.loading);
     const all=this.all,n=this.limit;
     cx.spawn(async cx=>{
@@ -71,7 +71,7 @@ export default class Git extends View {
   open(mode,extra={}) {
     if(this.key!==key() || !this.s) return;
     const [width,height]=mode==="detail"?[1060,680]:[490,265];
-    openOverlay({mod:"git-panel",kind:"dialog",width,height,props:{mode,repo:this.repo,head:{
+    openOverlay({mod:"herdr-git-workspace-git",kind:"dialog",width,height,props:{mode,repo:this.repo,head:{
       branch:this.s.branch,oid:this.s.oid,upstream:this.s.upstream},...extra}});
   }
 
@@ -120,7 +120,7 @@ export default class Git extends View {
         .when(!!s,el=>el
           .child(h_flex().id("git-branch").flex_1().min_w(0).h(28).px(5).gap(6).items_center().rounded(6)
             .cursor_pointer().hover(s=>s.bg(t.hover)).tooltip((repo.on||"Local")+" · "+repo.root+"\n"+(s.branch||"Detached HEAD"))
-            .on_click(()=>openOverlay({mod:"files-git",kind:"dialog",width:580,height:500,props:{branchPicker:{...repo,branch:s.branch}}}))
+            .on_click(()=>openOverlay({mod:"herdr-git-workspace-files",kind:"dialog",width:580,height:500,props:{branchPicker:{...repo,branch:s.branch}}}))
             .child(icon("git-branch").text_color(t.accent)).child(label(s.branch||"Detached HEAD",t.foreground,12.5).min_w(0).flex_initial())
             .child(icon("chevron-down",12).text_color(t.dim)))
           .child(sync(false)).child(sync(true)))

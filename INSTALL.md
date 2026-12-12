@@ -22,9 +22,9 @@ Use the [Herdr plugin CLI](https://herdr.dev/tui/docs/plugins/) with Git and Nod
 herdr plugin install UNICKCHENG/Herdr-Git-Workspace
 ```
 
-Review the preview before confirming. The plugin runs `node scripts/install.mjs --managed` during installation and updates. It skips identical files and records SHA-256 checksums in `mods/sheet-git/.herdr-git-workspace.json` for future updates. It registers no background process or restart action. [Verify and activate](#verify-and-activate) the layout once after installation.
+Review the preview before confirming. The plugin runs `node scripts/install.mjs --managed` during installation and updates. It skips identical files and records SHA-256 checksums in `mods/herdr-git-workspace-tabs/.herdr-git-workspace.json` for future updates. It registers no background process or restart action. [Verify and activate](#verify-and-activate) the layout once after installation.
 
-The CLI follows the default branch. To pin this release, append `--ref v0.2.0` to the install command. Updates follow the pinned ref until you reinstall without it.
+The CLI follows the default branch. To pin this release, append `--ref v0.2.1` to the install command. Updates follow the pinned ref until you reinstall without it.
 
 ## Coding agent
 
@@ -32,17 +32,17 @@ Give your agent the following prompt on the desktop machine. Replace the default
 
 ```text
 Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/UNICKCHENG/Herdr-Git-Workspace
-Install the complete Herdr-Git-Workspace layout (git-files) and all four mods. Review RECIPE.md and the code first. Preserve existing files and check each mod before switching layouts.
+Install the complete Herdr-Git-Workspace layout (herdr-git-workspace) and all four mods. Review RECIPE.md and the code first. Preserve existing files and check each mod before switching layouts.
 ```
 
 The [Herdr App guide](https://github.com/herdrdev/herdr-app/blob/master/defaults/AGENTS.md#layouts-and-mods-other-people-made) describes how agents review shared layouts. If your agent renames a component to avoid a conflict, record its actual path for removal.
 
 ## Install manually
 
-Start from a checkout or download the versioned ZIP and its matching `.zip.sha256` file from [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases). No Node.js or build step is required. For a ZIP, run this in the download directory, replacing the example version as needed.
+Start from a checkout or download the versioned ZIP and its matching `.zip.sha256` file from [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases). No Node.js or build step is required. Run the following commands in the download directory for v0.2.1. For other versions, follow the guide inside the corresponding ZIP.
 
 ```sh
-version=v0.2.0
+version=v0.2.1
 archive="herdr-git-workspace-$version.zip"
 shasum -a 256 -c "$archive.sha256" && unzip "$archive"
 ```
@@ -51,11 +51,11 @@ On Linux, `sha256sum -c` also works. Stop if verification fails. Open the extrac
 
 | Relative path | Purpose |
 | --- | --- |
-| `mods/sheet-git/` | Tab bar and panel controls |
-| `mods/files-git/` | Files, branches, and worktrees |
-| `mods/git-panel/` | Staging, commits, history, and sync |
-| `mods/forge/` | Pull requests and issues |
-| `layouts/git-files.json` | Layout, copied last |
+| `mods/herdr-git-workspace-tabs/` | Tab bar and panel controls |
+| `mods/herdr-git-workspace-files/` | Files, branches, and worktrees |
+| `mods/herdr-git-workspace-git/` | Staging, commits, history, and sync |
+| `mods/herdr-git-workspace-forge/` | Pull requests and issues |
+| `layouts/herdr-git-workspace.json` | Layout, copied last |
 
 To copy from the source folder using a shell, run this block. It stops if any destination already exists. You can also copy the five entries above in your file manager.
 
@@ -63,7 +63,8 @@ To copy from the source folder using a shell, run this block. It stops if any de
 (
   set -eu
   app="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
-  set -- mods/sheet-git mods/files-git mods/git-panel mods/forge layouts/git-files.json
+  set -- mods/herdr-git-workspace-tabs mods/herdr-git-workspace-files \
+    mods/herdr-git-workspace-git mods/herdr-git-workspace-forge layouts/herdr-git-workspace.json
   for item in "$@"; do
     [ -e "$item" ] || { echo "Missing $item in the source folder"; exit 1; }
     if [ -e "$app/$item" ] || [ -L "$app/$item" ]; then
@@ -78,16 +79,16 @@ To copy from the source folder using a shell, run this block. It stops if any de
 
 ## Verify and activate
 
-With the App running, check all four mods. After they pass, select **Herdr-Git-Workspace** in Settings or use the layout ID `git-files` as shown below.
+With the App running, check all four mods. After they pass, select **Herdr-Git-Workspace** in Settings or use the layout ID `herdr-git-workspace` as shown below.
 
 ```sh
 (
   set -eu
   app="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
-  for mod in files-git git-panel forge sheet-git; do
-    herdr-app check "$app/mods/$mod"
+  for panel in files git forge tabs; do
+    herdr-app check "$app/mods/herdr-git-workspace-$panel"
   done
-  herdr-app do layout.switch --name git-files
+  herdr-app do layout.switch --name herdr-git-workspace
   herdr-app status
 )
 ```
@@ -96,7 +97,7 @@ With the App running, check all four mods. After they pass, select **Herdr-Git-W
 
 Switch to another layout in Herdr App Settings. For all installation methods, delete the [layout file and four mod folders](#install-manually) from your [App directory](#app-directory). Leave other layouts, settings, and shared data in place.
 
-Use the commands below if all five paths belong to this installation. If your agent renamed any of them or another layout uses one of the mods, delete only the unshared files and folders manually.
+These commands delete the contents of all four folders, including local edits. Use them only if all five paths belong exclusively to this installation. If your agent renamed any of them or another layout uses one of the mods, delete only the unshared files and folders manually.
 
 ```sh
 (
@@ -106,8 +107,9 @@ Use the commands below if all five paths belong to this installation. If your ag
     echo "Linked layouts or mods directory. Remove the files manually." >&2
     exit 1
   fi
-  rm -f -- "$app/layouts/git-files.json"
-  rm -rf -- "$app/mods/sheet-git" "$app/mods/files-git" "$app/mods/git-panel" "$app/mods/forge"
+  rm -f -- "$app/layouts/herdr-git-workspace.json"
+  rm -rf -- "$app/mods/herdr-git-workspace-tabs" "$app/mods/herdr-git-workspace-files" \
+    "$app/mods/herdr-git-workspace-git" "$app/mods/herdr-git-workspace-forge"
 )
 ```
 
@@ -127,7 +129,9 @@ herdr plugin update herdr-git-workspace
 
 Herdr App reloads layout and mod changes automatically. The installer checks for conflicts before writing. It only replaces or removes files that match the previous installation's checksums. If it reports a conflict, review the listed files, move any edits you want to keep outside the App directory, then retry.
 
-**Manual or agent installs**, including `v0.1.0`, require replacing the old files. [Uninstall](#uninstall) the current version, install the new one, then [verify and activate](#verify-and-activate) it. To roll back from any installation method, uninstall and [install the previous release manually](#install-manually).
+**From v0.2.0 or earlier**, install or update first. The old layout and mods stay in place. Both layouts can have the same display name, so [verify the mods and switch by ID](#verify-and-activate). Once the new layout works, remove `layouts/git-files.json` and the old folders `mods/sheet-git`, `mods/files-git`, `mods/git-panel`, and `mods/forge` only if they belong to your old installation and no other layout uses them. Keep any custom edits you need.
+
+**Manual or agent installs using the new names** require replacing the existing files. [Uninstall](#uninstall) the current version, install the new one, then [verify and activate](#verify-and-activate) it. To roll back, follow the installation guide in the previous release ZIP.
 
 ## Credits
 

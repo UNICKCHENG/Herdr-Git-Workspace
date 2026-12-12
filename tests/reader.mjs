@@ -1,12 +1,12 @@
 import vm from "node:vm";
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-const source=readFileSync('mods/forge/main.js','utf8').replace(/^import .*$/gm,"").replaceAll("export default ","").replaceAll("export ","");
+const source=readFileSync('mods/herdr-git-workspace-forge/main.js','utf8').replace(/^import .*$/gm,"").replaceAll("export default ","").replaceAll("export ","");
 let closed=false,created=false,focus="main",calls=0;
 const timers=[],tasks=[],cx={notify(){},spawn(f){tasks.push(f(cx))},timer:{after(n,f){timers.push(f);return {cancel(){}}}}};
 const {Forge,scrollMark}=vm.runInNewContext(source+"\n;({Forge,scrollMark})",{
- View:class {},focused:()=>({pane:focus,tab:"tab"}),panes:()=>created?[{tab:"tab",pane:"new",mod:"forge"}]:[],
- run(cmd,params){assert.equal(cmd,"pane.split");assert.equal(params.mod,"forge");assert.equal(params.direction,"right");assert.equal(params.props.on,"test");created=true},
+ View:class {},focused:()=>({pane:focus,tab:"tab"}),panes:()=>created?[{tab:"tab",pane:"new",mod:"herdr-git-workspace-forge"}]:[],
+ run(cmd,params){assert.equal(cmd,"pane.split");assert.equal(params.mod,"herdr-git-workspace-forge");assert.equal(params.direction,"right");assert.equal(params.props.on,"test");created=true},
  closeOverlay(){closed=true},description:async()=>{calls++;return "Hello <!-- internal -->![image](https://example.com)"},
  div:()=>({h(){return this},flex_none(){return this}}),
 });

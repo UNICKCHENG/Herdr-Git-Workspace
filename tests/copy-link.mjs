@@ -7,7 +7,7 @@ const widget=()=>new Proxy({},{get(o,k,proxy){return (...args)=>{
  if(k==="test")return o;
  return proxy;
 }}});
-const src=readFileSync('mods/forge/main.js','utf8').replace(/^import .*$/gm,'').replaceAll("export default ","").replaceAll("export ","");
+const src=readFileSync('mods/herdr-git-workspace-forge/main.js','utf8').replace(/^import .*$/gm,'').replaceAll("export default ","").replaceAll("export ","");
 const Forge=vm.runInNewContext(src+"\n;Forge",{View:class {},h_flex:widget,svg:widget});
 const view=new Forge();
 let clip,stop,queue=[];

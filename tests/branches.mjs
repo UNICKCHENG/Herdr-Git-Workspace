@@ -11,7 +11,7 @@ const exec=async(cmd,args,opts)=>{
   const r=spawnSync(cmd,args,{cwd:root,encoding:'utf8'});
   return {code:r.status,stdout:r.stdout,stderr:r.stderr};
 };
-const src=readFileSync('mods/files-git/branches.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
+const src=readFileSync('mods/herdr-git-workspace-files/branches.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
 const {branchFormat,branches,repository,switchTo,BranchPicker}=vm.runInNewContext(src+';({branchFormat,branches,repository,switchTo,BranchPicker})',{exec});
 run('init','-q','-b','main');
 const repo=await repository(root,on);

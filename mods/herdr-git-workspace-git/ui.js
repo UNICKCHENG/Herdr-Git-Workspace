@@ -3,8 +3,8 @@ import { h_flex, v_flex, Scrollbar } from "gpui-base";
 import { theme, closeOverlay, props } from "herdr";
 
 export function icon(name,size=14) {
-  const folder=["expand","restore"].includes(name)?"forge":
-    ["up","down","refresh","commit","magic","copy","git"].includes(name)?"git-panel":"workspace-chrome";
+  const folder=["expand","restore"].includes(name)?"herdr-git-workspace-forge":
+    ["up","down","refresh","commit","magic","copy","git"].includes(name)?"herdr-git-workspace-git":"workspace-chrome";
   return svg("mods/"+folder+"/"+name+".svg").size(size).flex_none();
 }
 export const label = (text,color,size=12) => div().text_size(size).text_color(color).truncate().child(text);

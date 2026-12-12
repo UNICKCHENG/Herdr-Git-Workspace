@@ -5,7 +5,7 @@ import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, setting
 import { BranchPicker, gitBar, repository, lastSwitch, openBranches } from "./branches.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
-const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
+const scans = globalThis[Symbol.for("herdr-git-workspace-files.repoStatus.v2")] ??= new Map();
 
 async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
   const repo = JSON.stringify([on, root]), now = Date.now();
@@ -333,8 +333,8 @@ export default class Files extends View {
       const color = gitColor(t, mark);
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
-        .child(entry.dir ? svg(`mods/files-git/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
-        .child(svg(`mods/files-git/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(color ?? t.muted))
+        .child(entry.dir ? svg(`mods/herdr-git-workspace-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
+        .child(svg(`mods/herdr-git-workspace-files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(color ?? t.muted))
         .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.foreground).child(entry.name))
         .when(Boolean(color), el => el.child(h_flex().w(14).flex_none().items_center().justify_center()
           .child(entry.dir ? div().size(6).rounded_full().bg(color) : div().text_size(11).font_medium().text_color(color).child(mark)))));
