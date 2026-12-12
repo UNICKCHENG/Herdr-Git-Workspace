@@ -1,8 +1,8 @@
-# Herdr-Git
+# Herdr-Git-Workspace
 
-A collapsible sidebar brings files, commits, pull requests, and issues into the Herdr terminal window. It follows the active terminal's directory and uses the current theme. The preview shows pull requests grouped by project using fictional data.
+A collapsible Git sidebar sits beside the active terminal in Herdr App. It follows the current directory across local and SSH projects. Browse files, stage changes, review commits, and track pull requests and issues without switching windows. The preview uses fictional data.
 
-![Herdr-Git](preview.png)
+![Herdr-Git-Workspace showing pull requests grouped by project beside the terminal](preview.png)
 
 [Installation and upgrades](INSTALL.md)
 
@@ -24,7 +24,7 @@ A collapsible sidebar brings files, commits, pull requests, and issues into the 
 
 ## Built from
 
-Start with Herdr's `main` layout. Save it as `layouts/git-files.json` with the root title `Herdr-Git`. Keep `sheet-side` on the left, mount `sheet-git` above the workspace, and retain the active tab and `sheet-pane` in the center. The right-hand `panel` contains a `panel-body` stack.
+Start with Herdr's `main` layout. Save it as `layouts/git-files.json` with the root title `Herdr-Git-Workspace`. Keep `sheet-side` on the left, mount `sheet-git` above the workspace, and retain the active tab and `sheet-pane` in the center. The right-hand `panel` contains a `panel-body` stack.
 
 | Stack node | Mod | Props |
 | --- | --- | --- |

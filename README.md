@@ -1,62 +1,125 @@
-# Herdr Git Workspace
+<h1 align="center">Herdr-Git-Workspace</h1>
 
-**English** · [简体中文](README.zh-CN.md)
+<p align="center">A Git sidebar for <a href="https://herdr.dev/">Herdr App</a>. Review changes, commit files, and track pull requests in local and SSH workspaces.</p>
 
-[Installation](INSTALL.md) · [Gallery](docs/GALLERY.md) · [Layout recipe](RECIPE.md) · [Contributing](CONTRIBUTING.md)
+<p align="center">
+  <a href="https://github.com/UNICKCHENG/Herdr-Git-Workspace/actions/workflows/ci.yml"><img src="https://github.com/UNICKCHENG/Herdr-Git-Workspace/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases/latest"><img src="https://img.shields.io/github/v/release/UNICKCHENG/Herdr-Git-Workspace" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+</p>
 
-Browse files, stage changes, review history, and track pull requests and issues alongside your Herdr App terminal. The right sidebar follows the active terminal's working directory and theme across local and SSH workspaces.
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+  <br>
+  <a href="#installation">Installation</a> · <a href="#usage">Usage</a> · <a href="#update">Update</a> · <a href="#uninstall">Uninstall</a> · <a href="RECIPE.md">Layout recipe</a> · <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-[![Pull requests grouped by project with CI results in the right sidebar](preview.png)](docs/GALLERY.md)
+## Workspace preview
 
-The preview uses fictional data. Select it to see all eight full-window examples.
+| Staged changes | Git history |
+| :---: | :---: |
+| [![Staged diff and commit editor in an SSH workspace](docs/thumbnails/changes.png)](docs/screenshots/changes.png) | [![Commit graph with branch lines and merge points](docs/thumbnails/history.png)](docs/screenshots/history.png) |
 
-## Quick start
+| File status | Branch picker |
+| :---: | :---: |
+| [![File tree with Git status on files and parent folders](docs/thumbnails/files.png)](docs/screenshots/files.png) | [![Local branches, other worktrees and remote branches in the light theme](docs/thumbnails/branches.png)](docs/screenshots/branches.png) |
 
-1. Launch Herdr App once and make sure Git is available on the machine that hosts your repository. We tested this layout with Herdr App 0.1.21 on macOS.
-2. Download the versioned ZIP and its SHA-256 checksum from GitHub Releases, or open a checkout of this repository.
-3. Follow the [installation guide](INSTALL.md) to install the layout and four mods with a coding agent or by hand. Once the checks pass, select **Herdr-Git** in Settings. The CLI uses `git-files`.
+| Pull requests | Issues |
+| :---: | :---: |
+| [![Pull requests grouped by project with CI results](docs/thumbnails/pull-requests.png)](docs/screenshots/pull-requests.png) | [![Filtered issues across projects in the light theme](docs/thumbnails/issues.png)](docs/screenshots/issues.png) |
 
-This project follows the [Herdr Gallery](https://herdr.dev/gallery/) `herdr-layout` format. You can install it without a build step or npm packages. Review [what the mods can access](INSTALL.md#what-the-mods-can-access) before installing.
+| Commit details | Pull request in a split pane |
+| :---: | :---: |
+| [![Changed files and numbered diff for one commit](docs/thumbnails/commit.png)](docs/screenshots/commit.png) | [![Pull request description beside the terminal and list](docs/thumbnails/reader.png)](docs/screenshots/reader.png) |
 
-## Using the workspace
+*Select a preview to open the 3840 × 2400 image. All examples use fictional data.*
 
-Select a panel in the top-right corner to open the sidebar. Select it again to close it. Each space remembers its last selection.
+## Installation
 
-| Component | What you can do | Install path |
-| --- | --- | --- |
-| Layout | Keep Herdr's sidebar, tabs, and terminal alongside a collapsible stack of Git panels. | `layouts/git-files.json` |
-| Tab bar | Switch panels and collapse the sidebar. | `mods/sheet-git/` |
-| Files | Follow change indicators up the directory tree, search branches, see upstream names, and open the worktree picker. | `mods/files-git/` |
-| Changes and Git | Stage files, review diffs, draft commit messages, commit, explore history, pull, and push. | `mods/git-panel/` |
-| PR and Issues | Filter and sort GitHub and GitLab projects, check CI, copy links, and open details in a separate pane. | `mods/forge/` |
+Open Herdr App once and make sure Git is installed on the repository host. Review [what the mods can access](INSTALL.md#what-the-mods-can-access), then choose one installation method.
 
-### Commit and sync
+### Herdr CLI
 
-Filter **Changes** by file name or relative path. Search ignores case. Click a group to collapse it, or clear the search with **Esc** or **×**. **Stage matches** and **Unstage matches** affect only matching files. **Generate** and **Commit staged** always use the entire staging area, including hidden files.
+On your desktop, install `herdr`, Git, and Node.js 22+, then run the [CLI installer](INSTALL.md#herdr-cli).
 
-**Changes** commits only staged changes. Write a message yourself or select a machine, agent, and model before choosing **Generate**. Herdr can use Codex, Claude, Pi, and Cursor when it detects them on the selected machine. It remembers your model choice for each machine and agent.
+```sh
+herdr plugin install UNICKCHENG/Herdr-Git-Workspace
+```
 
-Choose a message style above the editor. **Git history** (default) infers common prefixes, casing, and language from up to 12 recent non-merge subjects. It sends style hints to the agent and keeps the original subjects out of the prompt. Without a clear pattern, it requests a concise subject. **Conventional Commits** skips history and requests a message like `fix(ui): keep the commit title visible`. Herdr remembers the style per repository.
+### Coding agent
 
-The spinner and status line show generation progress. Click the editor to expand it and scroll through the draft. Use the top-right corner icon to collapse it. Generated drafts open at the subject.
+Paste this into your coding agent. If you use a [custom App directory](INSTALL.md#app-directory), replace the default path first.
 
-In an SSH workspace, use **Machine** to run the agent on the repository host, **Local**, or another connected SSH host. Herdr remembers this choice per repository host. If the agent is unavailable, choose another machine or enter the message yourself. Git commands always run on the repository host.
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/UNICKCHENG/Herdr-Git-Workspace
+Install the complete Herdr-Git-Workspace layout (git-files) and all four mods. Review RECIPE.md and the code first. Preserve existing files and check each mod before switching layouts.
+```
 
-**Generate** passes the first 12,000 JavaScript characters of the staged diff to the selected CLI. The CLI may send this content to its model provider. Check the diff for sensitive information first. You still confirm the commit manually. **Pull** only allows fast-forward updates. **Push** runs a regular Git push.
+### Manual installation
 
-### Pull requests and issues
+1. Download the ZIP and checksum from [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases/latest). [Verify and extract the archive](INSTALL.md#install-manually).
+2. Copy the four folders inside `mods/` to `~/.config/herdr-app/mods/`.
+3. Copy `layouts/git-files.json` to `~/.config/herdr-app/layouts/`.
 
-Sign in with `gh` or `glab` on a machine that can access your projects. For self-hosted GitLab, the login hostname must match the Git remote. SSH workspaces try the remote CLI first, then an authenticated local CLI. GitLab merge requests appear in **PR**.
+> [!NOTE]
+> On first use, [check the four mods](INSTALL.md#verify-and-activate), then select **Herdr-Git-Workspace** in Settings or run `herdr-app do layout.switch --name git-files` while Herdr App is open.
 
-- The panels scan for repositories under the current directory and include the repository that contains it. Each remote project appears once. Local Git features also work without a hosted remote.
-- The default view shows open items and loads up to 50 per project at a time. Search and sorting apply to loaded items. Select **Load more** to fetch another page.
-- Use the copy button at the end of a row to copy its link. Select the CI badge to open the checks page or the row to preview the description. You can expand the preview, restore it, or move it to a pane on the right.
-- Select the repository count in the footer to inspect scan results, troubleshoot access or connection errors, and retry.
+## Usage
 
-## Development and releases
+Click a panel at the top right to open it. Click again to close it. Each space remembers its last selection.
 
-Run `node tests/run.mjs` with Git and Node.js 22+ for offline tests. See [Contributing](CONTRIBUTING.md) for native checks and [release instructions](CONTRIBUTING.md#releases).
+| Panel | What you can do |
+| --- | --- |
+| **Files** | Follow status colors to changed files, search branches, and see which worktrees use them. |
+| **Changes** | Filter by file name or path, stage files, review the diff, and write or generate a commit message. |
+| **Git** | Trace branches and merges, open a commit to inspect its files, pull with fast-forward only, or push. |
+| **PR** and **Issues** | Search across projects, open CI checks, and read a description in a split pane. GitLab merge requests appear in **PR**. |
 
-## Credits
+> [!IMPORTANT]
+> **Generate** and **Commit staged** use all staged files, including those hidden by the filter. **Stage matches** and **Unstage matches** only affect search results. Press **Esc** to clear the filter.
 
-This community layout uses Herdr's built-in sidebar, terminal, worktree picker, menus, and icons. See [credits and upstream licenses](INSTALL.md#credits) for details.
+<details>
+<summary>Commit messages, SSH and data sharing</summary>
+
+- **Git history** follows the language and format of up to 12 recent non-merge subjects. **Conventional Commits** requests a subject like `fix(ui): keep the commit title visible`. The choice is saved per repository.
+- In an SSH workspace, use **Machine** to run Codex, Claude, Pi, or Cursor locally, on the repository host, or on another connected host. Git stays on the repository host. Herdr remembers the machine per host and the model per agent and machine.
+- **Generate** sends up to 12,000 JavaScript characters of staged diff to the selected CLI, which may forward them to a model provider. History mode adds style hints and omits the original subjects. Check for sensitive content before generating.
+- Click the editor to expand it and review the draft. You confirm the commit separately.
+
+</details>
+
+<details>
+<summary>GitHub and GitLab setup</summary>
+
+Sign in with `gh` or `glab`. For self-hosted GitLab, use the hostname in the Git remote. SSH workspaces try the remote CLI first, then an authenticated local CLI.
+
+The panels scan the current repository and nested repositories. Each remote project appears once. Filters apply to loaded items. Choose **Load more** for up to 50 more items per project, or select the project count to diagnose access problems and retry.
+
+</details>
+
+## Update
+
+If you installed via the CLI, run the following command. Herdr App reloads the layout and mods automatically.
+
+```sh
+herdr plugin update herdr-git-workspace
+```
+
+For manual or agent installs, local edits, and rollbacks, see the [upgrade guide](INSTALL.md#upgrade-or-roll-back).
+
+## Uninstall
+
+1. Switch to another layout in Herdr App Settings.
+2. Open your App directory (default `~/.config/herdr-app/`) and delete `layouts/git-files.json`.
+3. Under `mods/`, delete `sheet-git`, `files-git`, `git-panel`, and `forge`. Keep any folders used by other layouts.
+4. **If you installed via the CLI**, run `herdr plugin uninstall herdr-git-workspace`. This command only unregisters the installer.
+
+See [uninstall commands](INSTALL.md#uninstall) for macOS and Linux.
+
+## Contributing
+
+Run `node tests/run.mjs` with Git and Node.js 22+. See [Contributing](CONTRIBUTING.md) for native checks and releases.
+
+## License
+
+Original work is available under the [MIT License](LICENSE). See [credits and upstream licenses](INSTALL.md#credits) for Herdr App, Lucide, and Feather.

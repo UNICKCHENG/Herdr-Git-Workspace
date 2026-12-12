@@ -21,7 +21,7 @@ if (!tag || !version.test(tag)) {
 const name = `herdr-git-workspace-${tag}`;
 const runtime = runtimeFiles();
 const files = [
-  "INSTALL.md", "RECIPE.md", "preview.png", "licenses/Herdr-App.txt",
+  "INSTALL.md", "LICENSE", "RECIPE.md", "preview.png", "licenses/Herdr-App.txt",
   "licenses/Lucide.txt", ...runtime,
 ];
 // Refuse to ship local scripts or icons that have not been added to Git.

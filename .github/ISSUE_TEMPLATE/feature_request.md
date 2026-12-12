@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest a change to Herdr Git Workspace
+about: Suggest a change to Herdr-Git-Workspace
 labels: enhancement
 ---
 

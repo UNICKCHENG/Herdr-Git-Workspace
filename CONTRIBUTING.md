@@ -1,4 +1,4 @@
-# Contributing to Herdr Git Workspace
+# Contributing to Herdr-Git-Workspace
 
 Start a branch from `main`. Use Git and Node.js 22+ for development. The tests require no npm dependencies.
 
@@ -12,7 +12,7 @@ node tests/run.mjs --native
 
 The suite uses temporary repositories and an isolated app directory. Pass a test filename without `.mjs` to `--only`. Use `--native` in a graphical session with `herdr-app` installed to check all four mods. To compare your everyday installation with this checkout without writing any files, run `node scripts/install.mjs --check`.
 
-For UI changes, test **Herdr-Git** in both themes, resize the sidebar, and switch spaces. Check fast local operations and slow SSH responses. Update the [recipe](RECIPE.md) and [gallery](docs/GALLERY.md) with fictional data where needed.
+For UI changes, test **Herdr-Git-Workspace** in both themes, resize the sidebar, and switch spaces. Check fast local operations and slow SSH responses. Keep the [recipe](RECIPE.md) and the previews in the [English](README.md#workspace-preview) and [Chinese](README.zh-CN.md#工作区预览) READMEs in sync. Use fictional data and link each image in `docs/thumbnails/` to its full-size counterpart in `docs/screenshots/`.
 
 ## Pull requests
 
@@ -34,7 +34,7 @@ Label PRs before merging to [group release notes](.github/release.yml). Use `ski
 
 ```sh
 version=v1.2.3
-git tag -a "$version" -m "Herdr Git Workspace $version"
+git tag -a "$version" -m "Herdr-Git-Workspace $version"
 git push origin "$version"
 ```
 

@@ -15,7 +15,7 @@ const { values } = parseArgs({ options: {
 } });
 const suites = readdirSync(import.meta.dirname).filter(f => f.endsWith(".mjs") && f !== "run.mjs").sort();
 if (values.only) assert(suites.includes(values.only + ".mjs"), "Unknown test suite");
-const temp = mkdtempSync(join(tmpdir(), "herdr-git-tests-"));
+const temp = mkdtempSync(join(tmpdir(), "herdr-git-workspace-tests-"));
 const home = join(temp, "app");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
 Object.assign(env, {
@@ -46,6 +46,47 @@ function testInstall() {
   console.log("PASS installation, repeat install, verification, conflicts and symlinks");
 }
 
+function testPluginUpdate() {
+  const src = join(temp, "checkout");
+  const app = join(temp, "managed");
+  const manifest = readFileSync(join(root, "herdr-plugin.toml"), "utf8");
+  assert.match(manifest, /^id = "herdr-git-workspace"$/m);
+  const command = JSON.parse(manifest.match(/^command = (.+)$/m)[1]);
+  assert.deepEqual(command, ["node", "scripts/install.mjs", "--managed"]);
+  for (const file of ["scripts/install.mjs", "scripts/layout.mjs", ...runtimeFiles()]) {
+    cpSync(join(root, file), join(src, file));
+  }
+  const update = () => spawnSync(process.execPath, command.slice(1), {
+    ...options, cwd: src, env: { ...env, HERDR_APP_HOME: app },
+  });
+  const mod = "mods/forge/main.js";
+  const old = "mods/forge/old.js";
+  const added = "mods/forge/added.js";
+  const read = file => readFileSync(join(app, file), "utf8");
+  writeFileSync(join(src, old), "// old");
+  assert.equal(update().status, 0);
+  const original = read(mod);
+  rmSync(join(src, old));
+  writeFileSync(join(src, added), "// added");
+  writeFileSync(join(src, mod), "// new version");
+  writeFileSync(join(app, old), "// local edit");
+  const conflict = update();
+  assert.equal(conflict.status, 1);
+  assert.match(conflict.stderr, /conflicts/);
+  assert.equal(read(mod), original);
+  assert.equal(read(old), "// local edit");
+  assert.throws(() => read(added), { code: "ENOENT" });
+  writeFileSync(join(app, old), "// old");
+  assert.equal(update().status, 0);
+  assert.equal(read(mod), "// new version");
+  assert.equal(read(added), "// added");
+  assert.throws(() => read(old), { code: "ENOENT" });
+  writeFileSync(join(app, mod), "// local edit");
+  assert.equal(update().status, 1);
+  assert.equal(read(mod), "// local edit");
+  console.log("PASS CLI updates, added and retired files, local edit protection");
+}
+
 function testPackage(path) {
   const archive = resolve(path);
   const name = basename(archive, ".zip");
@@ -53,7 +94,7 @@ function testPackage(path) {
   assert.equal(readFileSync(archive + ".sha256", "utf8"), `${hash}  ${name}.zip\n`);
   const files = readdirSync(home, { recursive: true, withFileTypes: true })
     .filter(f => f.isFile()).map(f => relative(home, join(f.parentPath, f.name)));
-  const docs = ["RECIPE.md", "preview.png", "INSTALL.md", "licenses/Herdr-App.txt", "licenses/Lucide.txt"];
+  const docs = ["RECIPE.md", "preview.png", "INSTALL.md", "LICENSE", "licenses/Herdr-App.txt", "licenses/Lucide.txt"];
   const entries = execFileSync("unzip", ["-Z1", archive], options).trimEnd().split("\n");
   assert.deepEqual(entries.sort(), [...files, ...docs].map(f => name + "/" + f).sort());
   execFileSync("unzip", ["-q", archive], options);
@@ -67,7 +108,7 @@ function testPackage(path) {
 
 function testLayout(source) {
   const tree = JSON.parse(readFileSync(join(source, layout), "utf8"));
-  assert.equal(tree.title, "Herdr-Git");
+  assert.equal(tree.title, "Herdr-Git-Workspace");
   assert.equal(tree.preview, "mods/sheet-git/preview.svg");
   const blocks = new Map();
   function visit(node) {
@@ -96,6 +137,7 @@ function testLayout(source) {
 
 try {
   testInstall();
+  testPluginUpdate();
   const source = values.package ? testPackage(values.package) : home;
   testLayout(source);
   cpSync(join(source, "mods"), join(temp, "mods"), { recursive: true });
