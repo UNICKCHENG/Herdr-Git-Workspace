@@ -1,0 +1,21 @@
+# Herdr writes editor metadata into checked mod directories.
+/mods/*/*.d.ts
+/mods/*/jsconfig.json
+/mods/*/node_modules/
+
+# Keep runtime state outside this distribution.
+/data/
+/layouts/.state/
+/installed.json
+/seen.json
+/settings.json
+/shared.json
+/keys.json
+/view.json
+/window*.json
+*.sock
+.env
+.env.*
+.DS_Store
+/scratch/
+/dist/
