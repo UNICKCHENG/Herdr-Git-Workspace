@@ -4,9 +4,11 @@ This [Herdr App layout](https://herdr.dev/gallery/) adds a Git sidebar for local
 
 ## App directory
 
-Launch Herdr App once on your desktop. Check that Git is available on the machine hosting your repositories. We tested the layout with Herdr App 0.1.21 on macOS.
+Launch Herdr App once on your desktop. Check that Git is available on the machine hosting your repositories.
 
-The default App directory is `~/.config/herdr-app`. If set, `HERDR_APP_HOME` takes precedence over `$XDG_CONFIG_HOME/herdr-app` and the default. Use the same directory for the installer and the App. The shell examples below are for macOS and Linux.
+Herdr App stores its layouts and mods in `~/.config/herdr-app` by default. If you use this location, no setup is needed.
+
+The macOS and Linux commands below set `app` automatically. If you customized the location, run them in a shell with the same environment as Herdr App. They use `HERDR_APP_HOME` first, then `$XDG_CONFIG_HOME/herdr-app`, then the default.
 
 ## What the mods can access
 
@@ -18,15 +20,22 @@ The default App directory is `~/.config/herdr-app`. If set, `HERDR_APP_HOME` tak
 
 ## Herdr CLI
 
-Use the [Herdr plugin CLI](https://herdr.dev/tui/docs/plugins/) with Git and Node.js 22+ on your desktop. We tested this route with `herdr` 0.9.5.
+Install the [Herdr plugin CLI](https://herdr.dev/tui/docs/plugins/), Git, and Node.js 22+ on your desktop. Choose one of the following commands.
+
+**Follow the default branch** to get the latest changes when you update.
 
 ```sh
 herdr plugin install UNICKCHENG/Herdr-Git-Workspace
 ```
 
-Review the preview before confirming. The plugin runs `node scripts/install.mjs --managed` during installation and updates. It skips identical files and records SHA-256 checksums in `mods/herdr-git-workspace-tabs/.herdr-git-workspace.json` for future updates. It registers no background process or restart action. [Verify and activate](#verify-and-activate) the layout once after installation.
+**Pin a release** to stay on a specific version. Replace `<tag>` with the tag shown on [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases). Include the leading `v`, as in `v1.2.3`.
 
-The CLI follows the default branch. To pin this release, append `--ref v0.3.0` to the install command. Updates follow the pinned ref until you reinstall without it.
+```sh
+tag="<tag>"
+herdr plugin install UNICKCHENG/Herdr-Git-Workspace --ref "$tag"
+```
+
+Review the proposed changes, confirm the installation, then [verify and activate the layout](#verify-and-activate).
 
 ## Coding agent
 
@@ -41,15 +50,19 @@ The [Herdr App guide](https://github.com/herdrdev/herdr-app/blob/master/defaults
 
 ## Install manually
 
-Start from a checkout or download the versioned ZIP and its matching `.zip.sha256` file from [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases). No Node.js or build step is required. Run the following commands in the download directory for v0.3.0. For other versions, follow the guide inside the corresponding ZIP.
+No Node.js or build step is required. If you already cloned the repository, start at step 3.
 
-```sh
-version=v0.3.0
-archive="herdr-git-workspace-$version.zip"
-shasum -a 256 -c "$archive.sha256" && unzip "$archive"
-```
+1. **Download** the two files under **Assets** on the [latest release](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases/latest) that start with `herdr-git-workspace-`. Keep the `.zip` and `.zip.sha256` files together with their original names.
+2. **Verify and extract** the package. In the download folder, replace `<zip-filename>` with the full name of the ZIP you downloaded (for example, `herdr-git-workspace-v1.2.3.zip`). Run both lines together.
 
-On Linux, `sha256sum -c` also works. Stop if verification fails. Open the extracted folder or checkout. Copy these paths into the App directory, keeping their relative paths. If any destination already exists, check what uses it before proceeding. For an existing version, see [Upgrade or roll back](#upgrade-or-roll-back).
+   ```sh
+   archive="<zip-filename>"
+   shasum -a 256 -c "$archive.sha256" && unzip "$archive"
+   ```
+
+   On Linux, you can use `sha256sum -c` in place of `shasum -a 256 -c`.
+
+3. **Copy the files** from the extracted folder or checkout into your [App directory](#app-directory). Keep the paths below and copy the layout last. If any destination already exists, see [Upgrade or roll back](#upgrade-or-roll-back).
 
 | Relative path | Purpose |
 | --- | --- |
@@ -58,26 +71,6 @@ On Linux, `sha256sum -c` also works. Stop if verification fails. Open the extrac
 | `mods/herdr-git-workspace-git/` | Staging, commits, history, and sync |
 | `mods/herdr-git-workspace-forge/` | Pull requests and issues |
 | `layouts/herdr-git-workspace.json` | Layout, copied last |
-
-To copy from the source folder using a shell, run this block. It stops if any destination already exists. You can also copy the five entries above in your file manager.
-
-```sh
-(
-  set -eu
-  app="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
-  set -- mods/herdr-git-workspace-tabs mods/herdr-git-workspace-files \
-    mods/herdr-git-workspace-git mods/herdr-git-workspace-forge layouts/herdr-git-workspace.json
-  for item in "$@"; do
-    [ -e "$item" ] || { echo "Missing $item in the source folder"; exit 1; }
-    if [ -e "$app/$item" ] || [ -L "$app/$item" ]; then
-      echo "Already exists: $app/$item"
-      exit 1
-    fi
-  done
-  mkdir -p "$app/mods" "$app/layouts"
-  for item in "$@"; do cp -R "$item" "$app/$item"; done
-)
-```
 
 ## Verify and activate
 
@@ -123,7 +116,7 @@ herdr plugin uninstall herdr-git-workspace
 
 ## Upgrade or roll back
 
-**CLI installs** follow the Git ref selected at installation. To fetch the latest changes, run
+**CLI installs** follow the branch or tag selected at installation. To switch from a pinned tag to the default branch, reinstall without `--ref`. To update, run
 
 ```sh
 herdr plugin update herdr-git-workspace

@@ -44,6 +44,8 @@ On your desktop, install `herdr`, Git, and Node.js 22+, then run the [CLI instal
 herdr plugin install UNICKCHENG/Herdr-Git-Workspace
 ```
 
+This tracks the default branch. To stay on a specific version, [install a release by tag](INSTALL.md#herdr-cli).
+
 ### Coding agent
 
 Paste this into your coding agent. If you use a [custom App directory](INSTALL.md#app-directory), replace the default path first.
@@ -108,7 +110,7 @@ The panels scan the current repository and nested repositories. Each remote proj
 
 ## Update
 
-If you installed via the CLI, run the following command. Herdr App reloads the layout and mods automatically.
+CLI updates follow the ref you installed. If you pinned a tag, reinstall without `--ref` to follow the default branch. Herdr App reloads the layout and mods automatically.
 
 ```sh
 herdr plugin update herdr-git-workspace

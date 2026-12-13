@@ -1,0 +1,5 @@
+developer_instructions = """
+When you create a Git commit in this repository, include exactly one
+"Co-authored-by: Codex <noreply@openai.com>" trailer. Preserve the Git author
+and any other co-authors.
+"""

@@ -44,6 +44,8 @@
 herdr plugin install UNICKCHENG/Herdr-Git-Workspace
 ```
 
+此命令安装仓库默认分支上的版本。若要固定版本，请[按发布标签安装](INSTALL.md#herdr-cli)。
+
 ### 编程 Agent
 
 将以下提示词粘贴给编程 Agent。如果使用了[自定义 App 目录](INSTALL.md#app-directory)，请先替换默认路径。
@@ -108,7 +110,7 @@ Install the complete Herdr-Git-Workspace layout (herdr-git-workspace) and all fo
 
 ## 更新
 
-通过 CLI 安装的用户执行以下命令即可。更新后，Herdr App 会自动重载布局和 mod。
+CLI 会按安装时选定的分支或标签更新。若已固定版本，重新安装时去掉 `--ref` 即可恢复跟随默认分支。更新后，Herdr App 会自动重载布局和 mod。
 
 ```sh
 herdr plugin update herdr-git-workspace

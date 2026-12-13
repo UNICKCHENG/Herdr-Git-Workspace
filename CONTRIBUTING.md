@@ -20,24 +20,26 @@ Explain the user-visible change, how you tested it, and any upgrade steps. Inclu
 
 ## Releases
 
-For [Herdr Gallery](https://herdr.dev/gallery/) discovery, add the `herdr-layout` topic to the public repository. Keep the upstream `cloned_from.version` values when tagging this project.
+For [Herdr Gallery](https://herdr.dev/gallery/) discovery, keep the `herdr-layout` topic on the public repository.
+
+Set `version` in `herdr-plugin.toml` without the leading `v`. Keep upstream `cloned_from.version` values and historical migration thresholds unchanged. Use `<tag>` or a clearly labeled example in documentation.
 
 [CI](.github/workflows/ci.yml) runs syntax checks and tests on Ubuntu for pull requests and pushes to `main`. Changes limited to READMEs, this guide, `docs/`, or issue templates skip CI. A manual run also tests desktop integration on Windows and uploads a tested ZIP for one day without publishing.
 
-To test a package locally, add new runtime files to Git and use `zip` and `unzip` with these commands.
+Add new runtime files to Git. With `zip` and `unzip` installed, build and test the package from the repository root. The first line reads `version` from the plugin manifest and adds the `v` prefix (for example, `1.2.3` becomes `v1.2.3`).
 
 ```sh
-version=v1.2.3-rc.1
-node scripts/package.mjs "$version"
-node tests/run.mjs --package "dist/herdr-git-workspace-$version.zip"
+tag=$(awk -F '"' '/^version = / { print "v" $2; exit }' herdr-plugin.toml)
+node scripts/package.mjs "$tag" &&
+  node tests/run.mjs --package "dist/herdr-git-workspace-$tag.zip"
 ```
 
-Label PRs before merging to [group release notes](.github/release.yml). Use `skip-changelog` to omit a PR. Review the archive, previews, and licenses. From a tested commit, replace the example version below. **Pushing the tag publishes a release.**
+Label PRs before merging to [group release notes](.github/release.yml). Use `skip-changelog` to omit a PR. Review the archive, previews, and licenses. Commit the tested changes on `main`. The following commands read the tag from the committed manifest and push it with `main`. **Pushing the tag publishes a release.**
 
 ```sh
-version=v1.2.3
-git tag -a "$version" -m "Herdr-Git-Workspace $version"
-git push origin "$version"
+tag=$(git show HEAD:herdr-plugin.toml | awk -F '"' '/^version = / { print "v" $2; exit }')
+git tag -a "$tag" -m "Herdr-Git-Workspace $tag" &&
+  git push --atomic origin main "refs/tags/$tag"
 ```
 
 The [release workflow](.github/workflows/release.yml) builds and tests the tagged ZIP, verifies its SHA-256 checksum, and publishes both files with GitHub-generated notes. If the release tag is already visible when CI checks `main`, only the release workflow runs the tests. Use `vMAJOR.MINOR.PATCH` for stable releases. A tag such as `v1.2.3-rc.1` creates a prerelease and keeps the current Latest release. Only the publishing job needs `contents: write`.
