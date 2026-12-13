@@ -17,6 +17,7 @@ function editor({value,readonly,soft_wrap}) {
   };
 }
 const context = vm.createContext({
+  URL, Buffer, loadAsset:async()=> "data/test.png", removeAsset:async()=>{}, markdownParts:()=>[],
   View:class {}, EditorState:{new:editor}, window:()=>({platform:"macos"}), theme:()=>({}),
   settings:()=>({}), localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)},
   readTextFile:async path=>{reads++;return disk.get(path)??null;},
@@ -32,7 +33,7 @@ const context = vm.createContext({
     calls.push([program,...args]);return {code:0};
   }
 });
-const {FileView,desktop,Files}=vm.runInContext(["applications","desktop","viewer","main"].map(source).join("\n")+"\n;({FileView,desktop,Files})",context);
+const {FileView,desktop,Files}=vm.runInContext(["resources","applications","desktop","viewer","main"].map(source).join("\n")+"\n;({FileView,desktop,Files})",context);
 const open=async (file,text,on=null)=>{
   disk.set(file,text);
   const view=new FileView(file,on,()=>exits++);
@@ -136,4 +137,24 @@ panel.show("edit.js",cx);
 const stale=panel.viewer;
 panel.show(null);await drain();
 assert(stale.closed&&!stale.reader);
+const linked=new FileView("/work/edit.js",null,()=>{},null,true);
+linked.openText("read only");
+linked.mode(true,cx);
+assert(!linked.canEdit && !linked.source && linked.reader.readonly);
+const html=await open("/work/index.html","<h1>Site</h1>","ssh");
+html.mode(true,cx);
+assert(html.html && html.source.readonly && !html.tools);
+const bigSvg=await open("/work/large.svg","<svg>"+" ".repeat(400001)+"</svg>","ssh");
+assert(!bigSvg.picture && bigSvg.truncated && !bigSvg.canEdit);
+const released=[];
+context.removeAsset=async path=>released.push(path);
+let complete;
+context.loadAsset=()=>new Promise(resolve=>{complete=resolve;});
+const pending=new FileView("/remote/banner.png","ssh",()=>{});
+pending.load(cx);
+pending.dispose();
+complete("data/old.png");
+await drain();
+assert(!pending.asset);
+assert.deepEqual(released,["data/old.png"]);
 console.log("PASS file modes, wrap, drafts, save races, truncation, remote guards and desktop actions");

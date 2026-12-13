@@ -1,8 +1,10 @@
-import { div, svg } from "gpui-kit";
+import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState, TextView, Popover } from "gpui-base";
 import { readTextFile, writeTextFile, theme, settings, window } from "herdr";
 import { canOpen, desktop, desktopProfile, documentType } from "./desktop.js";
 import { applications } from "./applications.js";
+import { confirmPreview, folderOf, follow, isPicture, previewFile } from "./resources.js";
+import { loadAsset, markdownParts, removeAsset } from "./media.js";
 
 const LIMIT = 400000;
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml",
@@ -25,14 +27,18 @@ function action(id, hint, icon, click, { label, primary, selected, danger } = {}
 }
 
 export class FileView {
-  constructor(path, on, back, scroll) {
+  constructor(path, on, back, scroll, detached = false) {
     this.path = path;
     this.on = on;
     this.back = back;
     this.scroll = scroll;
+    this.detached = detached;
     this.name = path.split(/[\\/]/).pop();
     this.ext = this.name.includes(".") ? this.name.split(".").pop().toLowerCase() : "";
     this.type = documentType(this.ext);
+    this.picture = isPicture(path);
+    this.html = /^(htm|html)$/.test(this.ext);
+    this.scale = 1;
     this.markdown = /^(md|markdown|mdx|mdown|mkd)$/.test(this.ext);
     this.wrap = localStorage.getItem(wrapKey) !== "false";
     if (!on) this.tools = desktopProfile(window()?.platform, settings()?.wsl);
@@ -48,17 +54,18 @@ export class FileView {
       catch { this.apps = { choices: [], chooser: this.tools.platform === "macos" }; }
       if (!this.closed) cx.notify();
     });
-    if (this.type) return;
+    if (this.type && !this.picture) return;
     cx.timer.after(150, cx => {
-      if (!this.closed && this.base === undefined && !this.type && !this.unavailable) { this.loading = true; cx.notify(); }
+      if (!this.closed && this.base === undefined && !this.asset && !this.mediaError && !this.unavailable) { this.loading = true; cx.notify(); }
     });
+    if (this.picture && this.ext !== "svg") return this.refreshMedia(cx);
     cx.spawn(async cx => {
       try {
         const text = await readTextFile(this.path, { on: this.on });
         if (this.closed) return;
         if (text === null) this.unavailable = "File no longer available";
         else if (text.includes("\0")) this.type = "Binary file";
-        else this.openText(text);
+        else { this.openText(text); this.refreshMedia(cx); }
       } catch {
         if (!this.closed) this.type = "Preview unavailable";
       } finally {
@@ -71,10 +78,42 @@ export class FileView {
   openText(text) {
     this.truncated = text.length > LIMIT;
     this.base = this.truncated ? text.slice(0, LIMIT) : text;
-    this.canEdit = !this.on && !this.truncated;
+    this.canEdit = !this.detached && !this.on && !this.truncated;
     this.snapshot = this.base;
-    if (this.truncated) this.markdown = false;
-    if (!this.markdown) this.reader = this.editor(this.snapshot, true);
+    if (this.truncated) this.markdown = this.picture = this.html = false;
+    if (!this.markdown && !this.picture && !this.html) this.reader = this.editor(this.snapshot, true);
+  }
+
+  clearMedia() {
+    this.generation = (this.generation || 0) + 1;
+    const paths = [this.asset, ...(this.parts || []).map(p => p.asset)];
+    this.parts = this.asset = this.mediaError = null;
+    return Promise.all(paths.filter(Boolean).map(removeAsset));
+  }
+
+  refreshMedia(cx) {
+    if (!this.picture && !this.markdown) return;
+    this.clearMedia();
+    const generation = this.generation;
+    const current = () => !this.closed && this.generation === generation;
+    if (this.markdown) this.parts = markdownParts(this.snapshot, this.path, this.on);
+    const queue = this.picture ? [this] : this.parts.filter(p => p.path);
+    if (!queue.length) return;
+    cx.spawn(async cx => {
+      for (const item of queue) {
+        if (!current()) return;
+        try {
+          const asset = await loadAsset(item.path, this.on, item === this ? this.snapshot : undefined);
+          if (!current()) return removeAsset(asset);
+          item.asset = asset;
+        } catch (e) {
+          if (!current()) return;
+          item.mediaError = e.message || "Preview unavailable";
+        }
+        this.loading = false;
+        cx.notify();
+      }
+    });
   }
 
   editor(value, readonly) {
@@ -88,7 +127,7 @@ export class FileView {
   // Keep the editable state alive across previews to preserve undo and selection.
   mode(edit, cx) {
     if (edit === !!this.editing) return;
-    if (edit && !this.canEdit && !this.markdown) return;
+    if (edit && !this.canEdit && !this.markdown && !this.picture && !this.html) return;
     this.confirm = false;
     if (edit) {
       if (!this.source) {
@@ -103,7 +142,9 @@ export class FileView {
       if (this.canEdit) this.source.focus();
     } else {
       this.source.blur();
-      this.snapshot = this.contents();
+      const next = this.contents(), changed = this.snapshot !== next;
+      this.snapshot = next;
+      if (changed) this.refreshMedia(cx);
       if (this.reader) {
         if (this.reader.value() !== this.snapshot) this.reader.set_value(this.snapshot);
         this.reader.set_selected_range(this.source.selected_range());
@@ -162,6 +203,7 @@ export class FileView {
     this.closed = true;
     this.reader?.release();
     this.source?.release();
+    return this.clearMedia();
   }
 
   launch(kind, cx, app) {
@@ -227,7 +269,7 @@ export class FileView {
   header(t) {
     const preview = this.tools?.preview;
     return h_flex().h(36).px(7).gap(2).flex_none().items_center()
-      .child(action("back", "Back to files", "arrow-left", this.saving ? null : cx => this.exit(cx)))
+      .child(action("back", this.detached ? "Close preview" : "Back to files", "arrow-left", this.saving ? null : cx => this.exit(cx)))
       .child(div().id("file-name").min_w(0).truncate().font_medium().text_size(13)
         .tooltip(this.path + " · Click to copy path").cursor_pointer()
         .on_click((_, cx) => {
@@ -237,12 +279,13 @@ export class FileView {
         }).child(this.copied ? "Path copied" : this.name))
       .when(!!this.dirty, e => e.child(div().id("file-dirty").size(6).flex_none().rounded_full().bg(t.accent).tooltip("Unsaved changes")))
       .child(spacer())
-      .when(!!this.on, e => e.child(div().text_size(11).text_color(t.dim).child("SSH · Read only")))
+      .when(!!this.on, e => e.child(div().text_size(11).max_w(this.detached ? 260 : 120).truncate()
+        .tooltip(this.on).text_color(t.dim).child((this.detached ? this.on : "SSH") + " · Read only")))
       .when(!this.on, e => e
-        .when(!!preview && !this.type, row => row.child(action("look", "Preview saved file with " + preview.name,
+        .when(!!preview && (!this.type || this.picture), row => row.child(action("look", "Preview saved file with " + preview.name,
           "quick-look", this.pending === "look" ? null : cx => this.launch("look", cx))))
         .child(action("folder", this.tools.folder, "folder-open", cx => this.launch("folder", cx)))
-        .when(!this.type && canOpen(this.path), row => row.child(this.openButton(t, true))));
+        .when((!this.type || this.picture) && canOpen(this.path), row => row.child(this.openButton(t, true))));
   }
 
   toolbar(t) {
@@ -253,7 +296,7 @@ export class FileView {
       .when(!selected, e => e.cursor_pointer().hover(s => s.text_color(t.foreground))
         .on_click((_, cx) => this.mode(!editing, cx)))
       .child(glyph(icon, 14)).child(label);
-    const canSwitch = this.canEdit || this.markdown;
+    const canSwitch = this.canEdit || this.markdown || this.picture || this.html;
     return h_flex().h(38).px(7).pb(5).gap(3).items_center().flex_none().border_b(1).border_color(t.border)
       .when(canSwitch, e => e.child(h_flex().relative().p(2).rounded(7).bg(t.raised).flex_none()
         .child(div().id("file-mode").absolute().top(2).left(editing ? 78 : 2).w(76).h(24)
@@ -262,7 +305,9 @@ export class FileView {
         .child(segment("edit", this.canEdit ? "Edit" : "Source", this.canEdit ? "pencil" : "code", editing))))
       .when(!canSwitch, e => e.child(div().text_color(t.muted).text_size(12).child(this.truncated ? "Truncated · Read only" : "Preview")))
       .child(spacer())
-      .when(!this.markdown || editing, e => e.child(action("wrap", (this.wrap ? "Disable" : "Enable") + " word wrap · Alt+Z",
+      .when(this.html && !editing, e => e.child(action("browser", this.dirty ? "Save before opening in browser" : "Preview saved HTML in browser", "globe",
+        this.dirty ? null : () => confirmPreview({ html: this.path, on: this.on }), { label: this.width >= 350 ? "Browser" : null })))
+      .when((!this.markdown && !this.picture && !this.html) || editing, e => e.child(action("wrap", (this.wrap ? "Disable" : "Enable") + " word wrap · Alt+Z",
         "wrap-text", cx => this.toggleWrap(cx), { selected: this.wrap })))
       .when(this.canEdit && (editing || !!this.dirty), e => e.child(action("save",
         this.saving ? "Saving…" : this.saved ? "Saved" : "Save · " + this.tools.shortcut,
@@ -282,15 +327,60 @@ export class FileView {
         .when(canOpen(this.path), row => row.child(this.openButton(t, false)))));
   }
 
+  pictureView(t) {
+    if (!this.asset) return v_flex().flex_1().items_center().justify_center().gap(10).px(14)
+      .text_size(12).text_color(t.muted).child(this.mediaError || (this.loading ? "Loading image…" : ""))
+      .when(!!this.mediaError, el => el.child(action("retry", "Retry preview", null,
+        cx => { this.refreshMedia(cx); cx.notify(); }, { label: "Retry" })));
+    const scale = n => cx => { this.scale = n; cx.notify(); };
+    const w = Math.max(1, (this.canvas?.w || 1) * this.scale);
+    const h = Math.max(1, (this.canvas?.h || 1) * this.scale);
+    return v_flex().flex_1().min_h(0).min_w(0).gap(6).px(10).py(8)
+      .child(div().id("picture-frame").flex_1().min_h(0).min_w(0).relative().rounded(8)
+        .bg(this.contrast ? t.foreground : t.raised).overflow_hidden().on_size_change(({width, height}, cx) => {
+          const z = settings().zoom || 1, w = Math.floor(width / z), h = Math.floor(height / z);
+          if (w !== this.canvas?.w || h !== this.canvas?.h) { this.canvas = { w, h }; cx.notify(); }
+        })
+        .child(div().id("picture-scroll-" + this.scale).absolute().inset_0().overflow_scroll()
+          .child(div().w(w).h(h).flex_none().child(image(this.asset).size_full()))))
+      .child(h_flex().h(28).flex_none().items_center().gap(3).text_color(t.muted).text_size(11.5)
+        .child(div().pl(5).child(this.ext.toUpperCase()))
+        .child(action("contrast", "Toggle image background", null,
+          cx => { this.contrast = !this.contrast; cx.notify(); }, { label: "◐", selected: this.contrast }))
+        .child(spacer())
+        .child(action("minus", "Zoom out", null, this.scale > 1 ? scale(this.scale / 2) : null, { label: "−" }))
+        .child(action("fit", "Fit to panel", null, scale(1), { label: this.scale === 1 ? "Fit" : this.scale + "×" }))
+        .child(action("plus", "Zoom in", null, this.scale < 8 ? scale(this.scale * 2) : null, { label: "+" }))
+        .child(spacer())
+        .when(!this.detached, el => el.child(action("expand", "Expand saved image", "expand",
+          this.dirty ? null : () => previewFile(this)))));
+  }
+
+  document(t) {
+    const onLink = (url, cx) => {
+      try { follow(url, { cwd: folderOf(this.path), on: this.on }, cx); }
+      catch { this.error = "Cannot open this link."; cx.notify(); }
+    };
+    const text = (id, value) => (this.html ? TextView.html(id, value) : TextView.markdown(id, value).raw_html(false))
+      .selectable(true).scrollable(false).on_link_click(onLink).w_full().min_w(0).flex_none().text_size(14);
+    const blocks = this.parts || [{ text: this.snapshot }];
+    return this.scroll.markdown.wrap("file-markdown", v_flex().p(14).gap(9)
+      .when(this.html, el => el.child(div().text_size(11.5).text_color(t.muted).child("Reader view · Open in browser for CSS and scripts")))
+      .children(blocks.map((part, i) => part.path
+        ? v_flex().id("picture-" + i).w_full().flex_none().rounded(7).overflow_hidden()
+          .bg(t.raised).cursor_pointer().tooltip(part.mediaError || part.label).accessibility_label(part.label)
+          .on_click(() => previewFile({ path: part.path, on: this.on }))
+          .when(!part.mediaError, el => el.h(Math.min(340, Math.max(120, (this.width || 320) * 0.56))))
+          .when(!!part.asset, el => el.child(image(part.asset).size_full()))
+          .when(!part.asset, el => el.p(10).justify_center().items_center().text_size(12).text_color(t.muted).child(part.label))
+        : text("file-document-" + i, part.text))));
+  }
+
   body(t) {
+    if (!this.unavailable && this.picture && !this.editing && (this.ext !== "svg" || this.base !== undefined)) return this.pictureView(t);
     if (this.unavailable || this.type) return this.fallback(t);
     if (this.base === undefined) return div().flex_1().p(12).text_color(t.dim).child(this.loading ? "Loading file…" : "");
-    if (this.markdown && !this.editing) {
-      return this.scroll.markdown.wrap("file-markdown", v_flex().p(14)
-          .child(TextView.markdown("file-document", this.snapshot).raw_html(false).selectable(true).scrollable(false)
-            .on_link_click((url, cx) => { if (/^https?:\/\//i.test(url)) cx.open_url(url); })
-            .w_full().min_w(0).flex_none().text_size(14)));
-    }
+    if ((this.markdown || this.html) && !this.editing) return this.document(t);
     const font = settings();
     return Editor.new(this.editing ? this.source : this.reader).font_family(font.font_family)
       .text_size(font.font_size).flex_1().min_h(0).min_w(0);

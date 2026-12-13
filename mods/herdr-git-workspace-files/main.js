@@ -1,8 +1,11 @@
 // Adapted from Herdr App 0.1.21 files with Git status and branch controls.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, exec, watchFolder, theme, settings, window, props, checking, nextCommand } from "herdr";
+import { spaces, panes, focused, exec, watchFolder, theme, settings, window, props, checking, nextCommand, closeOverlay } from "herdr";
 import { FileView } from "./viewer.js";
+import { PreviewConfirmation } from "./address.js";
+import { Ports, openPorts } from "./ports.js";
+import { stopAllPreviews } from "./web.js";
 import { FloatingScroll } from "./scroll.js";
 import { BranchPicker, gitBar, repository, lastSwitch, openBranches } from "./branches.js";
 
@@ -117,13 +120,29 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
+    if (props()?.ports) {
+      this.picker = new Ports(props().ports, cx);
+      return;
+    }
     if (props()?.branchPicker) {
       this.picker = new BranchPicker(props().branchPicker, cx);
       return;
     }
+    if (props()?.confirmPreview) {
+      this.picker = new PreviewConfirmation(props().confirmPreview);
+      return;
+    }
+    this.fileScroll = { apps: new FloatingScroll(cx), markdown: new FloatingScroll(cx) };
+    if (props()?.preview) {
+      const { path, on } = props().preview, overlay = props().overlay;
+      this.detached = true;
+      this.viewer = new FileView(path, on, () => closeOverlay(overlay), this.fileScroll, true);
+      if (!checking()) this.viewer.load(cx);
+      return;
+    }
+    this.ownsPreviews = props()?.bare === true;
     this.lastSwitch = lastSwitch();
     this.treeScroll = new FloatingScroll(cx);
-    this.fileScroll = { apps: new FloatingScroll(cx), markdown: new FloatingScroll(cx) };
     this.saved = new Map();
     this.drafts = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
@@ -336,10 +355,12 @@ export default class Files extends View {
     cx.notify();
   }
 
-  close() {
+  async close() {
     this.context?.watch?.pending?.cancel();
-    this.viewer?.dispose();
-    this.drafts?.forEach(view => view.dispose());
+    const pending = [this.viewer?.dispose(), this.picker?.close?.()];
+    if (this.ownsPreviews) pending.push(stopAllPreviews());
+    this.drafts?.forEach(view => pending.push(view.dispose()));
+    await Promise.all(pending);
   }
 
   rows(prefix, depth, out, t) {
@@ -364,6 +385,8 @@ export default class Files extends View {
 
   render(cx) {
     if (this.picker) return this.picker.render();
+    if (this.detached) return v_flex().size_full().text_size(13).text_color(theme().foreground)
+      .bg(theme().background).child(this.viewer.render(theme()));
     if (!checking() && key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     const t = theme();
@@ -376,7 +399,12 @@ export default class Files extends View {
         .when(bare, el => el.text_size(12.5))
         .when(!bare, el => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.root?.split(/[\\/]/).pop() ?? ""))))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.root?.split(/[\\/]/).pop() ?? ""))
+        .child(h_flex().id("files-ports").h(24).px(5).gap(5).flex_none().items_center().rounded(6).text_color(t.muted)
+          .tooltip("Project ports").accessibility_label("Project ports").cursor_pointer()
+          .hover(s => s.bg(t.hover).text_color(t.foreground))
+          .on_click(() => openPorts(this.repo?.root || this.root, this.on))
+          .child(svg("mods/workspace-chrome/server.svg").size(14)).child("Ports"))))
       .when(!this.file, el => el.child(this.treeScroll.wrap("files-tree", v_flex().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || (!this.entries.get("")?.length && !!empty), el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || empty)))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total"))))))

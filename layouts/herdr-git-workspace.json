@@ -1,5 +1,6 @@
 {
   "id": "root",
+  "link_handlers": ["herdr-git-workspace-files"],
   "title": "Herdr-Git-Workspace",
   "cloned_from": {
     "name": "main",

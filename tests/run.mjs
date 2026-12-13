@@ -166,11 +166,19 @@ try {
       import { h_flex, v_flex } from "gpui-base";
       import { theme } from "herdr";
       import { FileView } from "./viewer.js";
+      import { PreviewConfirmation } from "./address.js";
+      import { Ports } from "./ports.js";
+      import { handleLink } from "./link.js";
+      import { markdownParts } from "./media.js";
       import { FloatingScroll } from "./scroll.js";
       export default class ViewerCheck extends View {
         init(_, cx) {
-          this.files = ["notes.md", "main.js", "draft.md", "book.xlsx", "remote.md"].map((name,i) => {
-            const doc = new FileView("/example/"+name, i===4 ? "server" : null, () => {},
+          this.confirmation = new PreviewConfirmation({ on: "server", url: "http://localhost:5173" });
+          this.ports = new Ports({ root: "/example", on: "server" }, cx);
+          this.ports.loaded = true;
+          this.ports.detected = [{ port: 5173, host: "127.0.0.1", name: "node", pid: "1830" }];
+          this.files = ["notes.md", "main.js", "draft.md", "book.xlsx", "remote.md", "logo.png", "page.html", "art.svg"].map((name,i) => {
+            const doc = new FileView("/example/"+name, i===4 || i===6 ? "server" : null, () => {},
               {apps:new FloatingScroll(cx), markdown:new FloatingScroll(cx)});
             if (i!==4) doc.apps = { name:"Example", choices:[{name:"Another editor",path:"/Example.app"}], chooser:true };
             if (i===3) {
@@ -179,13 +187,20 @@ try {
               doc.scroll.apps.paint({top:8, height:70, wide:true});
             }
             if (!doc.type) doc.openText("# Title\\n\\nA line of **Markdown**.\\n");
+            if (i===0) {
+              doc.parts = markdownParts("Sample\\n\\n![Logo](logo.png)",doc.path,null);
+              doc.parts[1].asset = "mods/herdr-git-workspace-files/globe.svg";
+            }
+            if (doc.picture) doc.asset = "mods/herdr-git-workspace-files/globe.svg";
+            if (doc.html) doc.openText("<h2>Hello</h2>");
             if (i===2 || i===4) doc.mode(true,cx);
             if (i===2) { doc.dirty=true; doc.confirm=true; doc.error="Local edits"; }
             return doc;
           });
         }
         render() {
-          return h_flex().children(this.files.map((doc,i) =>
+          return h_flex().child(v_flex().w(840).h(554).child(this.ports.render()))
+            .child(v_flex().w(500).h(164).child(this.confirmation.render())).children(this.files.map((doc,i) =>
             v_flex().id("document-"+i).w(280).h(500).child(doc.render(theme()))));
         }
       }

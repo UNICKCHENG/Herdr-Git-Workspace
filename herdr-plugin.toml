@@ -1,8 +1,8 @@
 id = "herdr-git-workspace"
 name = "Herdr-Git-Workspace"
-version = "0.3.0"
+version = "0.4.0"
 min_herdr_version = "0.7.0"
-description = "Add a Git sidebar to Herdr App for local and SSH projects. Browse files, stage changes, review history, and track pull requests and issues. Installation requires Node.js 22+."
+description = "Add a Git sidebar to Herdr App for local and SSH projects. Preview files, manage ports, stage changes, review history, and track pull requests and issues. Installation requires Node.js 22+."
 platforms = ["macos", "linux", "windows"]
 
 [[build]]

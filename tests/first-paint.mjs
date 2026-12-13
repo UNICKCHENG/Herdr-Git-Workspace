@@ -44,6 +44,8 @@ for (const [id, path, name] of [
   const source = file => readFileSync("mods/" + file + ".js", "utf8")
     .replace(/^import .*$/gm, "").replaceAll("export default ", "").replaceAll("export ", "");
   if (id === "files") {
+    vm.runInContext(source("herdr-git-workspace-files/resources"), context);
+    vm.runInContext(source("herdr-git-workspace-files/media"), context);
     vm.runInContext(source("herdr-git-workspace-files/scroll"), context);
     vm.runInContext(source("herdr-git-workspace-files/applications"), context);
     vm.runInContext(source("herdr-git-workspace-files/desktop"), context);

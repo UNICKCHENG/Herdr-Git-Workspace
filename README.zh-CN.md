@@ -70,7 +70,7 @@ Install the complete Herdr-Git-Workspace layout (herdr-git-workspace) and all fo
 
 | 面板 | 常用操作 |
 | --- | --- |
-| **Files** | 预览 Markdown，编辑本机文本，切换自动换行，浏览分支和工作树。 |
+| **Files** | 预览图片、Markdown 和 HTML，管理端口，编辑本机文本，浏览分支和工作树。 |
 | **Changes** | 按文件名或路径筛选，暂存文件，查看差异，手写或生成提交说明。 |
 | **Git** | 查看分支和合并历史，打开提交检查文件明细。Pull 仅允许快进合并，Push 使用普通推送。 |
 | **PR** 和 **Issues** | 跨项目搜索、查看 CI 检查、分栏阅读详情。GitLab 的合并请求也显示在 **PR** 中。 |
@@ -81,6 +81,11 @@ Install the complete Herdr-Git-Workspace layout (herdr-git-workspace) and all fo
 <details>
 <summary>文件预览与编辑</summary>
 
+- 本机和 SSH 都能预览 PNG、JPEG、WebP、GIF 和 SVG。用 **+**、**−** 和 **Fit** 缩放或适配窗口。点击 Markdown 图片可放大，相对链接按文档所在目录解析。
+- 按住 ⌘/Ctrl 点击终端链接，打开文件或网址。访问 SSH 主机上的回环地址时，确认机器后点击 **Open**。要停止预览，在 **Files → Ports** 的对应端口行或 **Browser previews** 分组中点击 **Stop**。
+- **Files → Ports** 列出 macOS 或 Linux 上当前 Git 工作树或目录内的 TCP 监听端口。在 SSH 工作区，点击 **Forward** 或手动输入远端端口。点铅笔可指定本地端口和 HTTP 或 HTTPS，点 **Update** 修改已有转发。**Stop** 只关闭隧道，服务继续运行。
+- 网页一直加载时，可点转发旁的 **Check**，通过隧道检查网站根路径。成功只代表这次请求有响应，还需留意应用是否另用了 API 或 WebSocket 端口。
+- HTML 默认以阅读模式显示。要查看 CSS 和脚本效果，打开项目开发服务的网址，或在[项目所在机器安装 miniserve](INSTALL.md#what-the-mods-can-access) 后选择 **Browser → Serve & open**。该操作会通过回环地址提供所选目录及其子目录中的文件，请仅对可信目录使用。
 - **Preview** 会渲染 Markdown。切到 **Edit** 可编辑本机文本，点击 **Save** 或按 <kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd> 保存。文件名旁的小圆点表示有未保存的修改。切回预览可以查看草稿，切换布局或退出前请先保存。
 - 文本默认自动换行。点击工具栏的换行图标或在编辑器中按 <kbd>Alt+Z</kbd> 可切换为横向滚动。面板会记住选择，文件内容不受影响。
 - 点击文件名复制路径，点击文件夹图标定位本机文件。**Open** 默认使用系统关联的应用，旁边的下拉箭头可临时选择其他应用。Windows 调用系统的“打开方式”，Linux 根据桌面环境列出已关联的应用。外部应用打开的是磁盘上已保存的版本。
@@ -116,7 +121,7 @@ CLI 会按安装时选定的分支或标签更新。若已固定版本，重新�
 herdr plugin update herdr-git-workspace
 ```
 
-从 **v0.2.0 或更早版本**升级时，新旧布局和 mod 会并存。请执行一次 `herdr-app do layout.switch --name herdr-git-workspace` 切换到新布局。旧版清理和手动升级步骤见[升级与回滚](INSTALL.md#upgrade-or-roll-back)。
+如果多个布局同名，用 `herdr-app do layout.switch --name herdr-git-workspace` 选中此布局。详见[升级与回滚](INSTALL.md#upgrade-or-roll-back)。
 
 ## 卸载
 

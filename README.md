@@ -70,7 +70,7 @@ Click a panel at the top right to open it. Click again to close it. Each space r
 
 | Panel | What you can do |
 | --- | --- |
-| **Files** | Preview Markdown, edit local text, toggle word wrap, and browse branches and worktrees. |
+| **Files** | Preview images, Markdown and HTML, manage ports, edit local text, and browse branches and worktrees. |
 | **Changes** | Filter by file name or path, stage files, review the diff, and write or generate a commit message. |
 | **Git** | Trace branches and merges, open a commit to inspect its files, pull with fast-forward only, or push. |
 | **PR** and **Issues** | Search across projects, open CI checks, and read a description in a split pane. GitLab merge requests appear in **PR**. |
@@ -81,6 +81,11 @@ Click a panel at the top right to open it. Click again to close it. Each space r
 <details>
 <summary>File previews and editing</summary>
 
+- Open PNG, JPEG, WebP, GIF or SVG files locally or over SSH. Use **+**, **−** and **Fit** to zoom. Click a Markdown image to expand it. Relative links resolve from the document’s folder.
+- ⌘/Ctrl-click a terminal link to open a file or URL. For SSH loopback links, verify the machine and click **Open**. In **Files → Ports**, use **Stop** on the matching row or under **Browser previews** to end the preview.
+- **Files → Ports** lists TCP listeners in the current Git worktree or folder on macOS and Linux. In SSH workspaces, choose **Forward** or enter a remote port. Use the pencil to set a local port and HTTP or HTTPS. Click **Update** to change a live forward. **Stop** leaves the service running.
+- If a page keeps loading, click **Check** beside the forward. It tests the website root through the tunnel. A successful response covers only that request. Check whether the application uses a separate API or WebSocket port.
+- HTML opens in reader view. For CSS and scripts, use the project’s dev URL or **Browser → Serve & open** with [miniserve installed on the project host](INSTALL.md#what-the-mods-can-access). Only serve a folder you trust. This makes its files and subfolders available over loopback.
 - **Preview** renders Markdown. Switch to **Edit** to change local text and use **Save** or <kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd>. A dot marks unsaved changes. Previewing a draft keeps it in memory. Save before switching layouts or quitting.
 - Word wrap starts on. Toggle it in the toolbar or press <kbd>Alt+Z</kbd> in the editor. The choice is remembered and does not change the file.
 - Click the filename to copy its path or the folder icon to locate a local file. **Open** uses the system default. Use the arrow beside it to choose another app for the saved file. Windows offers its system picker. On Linux, choices depend on the registered desktop apps.
@@ -116,7 +121,7 @@ CLI updates follow the ref you installed. If you pinned a tag, reinstall without
 herdr plugin update herdr-git-workspace
 ```
 
-Upgrading from **v0.2.0 or earlier**? The new layout and mods install alongside the old ones. Run `herdr-app do layout.switch --name herdr-git-workspace` once to select the new layout. See the [upgrade guide](INSTALL.md#upgrade-or-roll-back) for cleanup and manual upgrades.
+If multiple layouts share a name, select this one with `herdr-app do layout.switch --name herdr-git-workspace`. See [upgrade and rollback](INSTALL.md#upgrade-or-roll-back).
 
 ## Uninstall
 
