@@ -22,7 +22,9 @@ Explain the user-visible change, how you tested it, and any upgrade steps. Inclu
 
 For [Herdr Gallery](https://herdr.dev/gallery/) discovery, add the `herdr-layout` topic to the public repository. Keep the upstream `cloned_from.version` values when tagging this project.
 
-[CI](.github/workflows/ci.yml) tests pull requests and pushes to `main` on Ubuntu and macOS. Manual runs also build a test artifact without publishing. To test locally, add new runtime files to Git and use `zip` and `unzip` with these commands.
+[CI](.github/workflows/ci.yml) runs syntax checks and tests on Ubuntu for pull requests and pushes to `main`. Changes limited to READMEs, this guide, `docs/`, or issue templates skip CI. A manual run also tests desktop integration on Windows and uploads a tested ZIP for one day without publishing.
+
+To test a package locally, add new runtime files to Git and use `zip` and `unzip` with these commands.
 
 ```sh
 version=v1.2.3-rc.1
@@ -38,4 +40,4 @@ git tag -a "$version" -m "Herdr-Git-Workspace $version"
 git push origin "$version"
 ```
 
-The [release workflow](.github/workflows/release.yml) reruns CI, verifies the tested ZIP, and publishes it with a SHA-256 checksum and GitHub-generated notes. Use `vMAJOR.MINOR.PATCH` for stable releases. A tag such as `v1.2.3-rc.1` creates a prerelease and keeps the current Latest release. Only the publishing job needs `contents: write`.
+The [release workflow](.github/workflows/release.yml) builds and tests the tagged ZIP, verifies its SHA-256 checksum, and publishes both files with GitHub-generated notes. If the release tag is already visible when CI checks `main`, only the release workflow runs the tests. Use `vMAJOR.MINOR.PATCH` for stable releases. A tag such as `v1.2.3-rc.1` creates a prerelease and keeps the current Latest release. Only the publishing job needs `contents: write`.

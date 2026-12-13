@@ -3,50 +3,64 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: &docs
+      - 'README*.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
+    paths-ignore: *docs
   workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
+
 jobs:
   test:
-    name: Test and package (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            node: 22
-          - os: macos-latest
-            node: 24
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Leave tagged commits to Release
+        id: release
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        shell: bash
+        run: |
+          # Match lightweight tags and the peeled commits of annotated tags.
+          # If tags cannot be read, run the tests here as usual.
+          if git ls-remote --tags origin 'v[0-9]*' |
+            grep -E "^${GITHUB_SHA}[[:space:]]refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\^\{\})?$"; then
+            echo 'covered=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v7
+        if: steps.release.outputs.covered != 'true'
         with:
-          node-version: ${{ matrix.node }}
+          node-version: 22
           package-manager-cache: false
-      - name: Check JavaScript syntax
+      - name: Check syntax and run tests
+        if: steps.release.outputs.covered != 'true'
+        shell: bash
         run: |
           for file in mods/*/*.js; do
             node --input-type=module --check < "$file"
           done
-      - name: Build and test the layout
-        shell: bash
-        run: |
-          version="v0.0.0-dev.g${GITHUB_SHA::12}"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            version="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" == tag || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            version="v0.0.0-dev.g${GITHUB_SHA::12}"
+            if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="$GITHUB_REF_NAME"; fi
+            node scripts/package.mjs "$version"
+            node tests/run.mjs --package "dist/herdr-git-workspace-$version.zip"
+          else
+            node tests/run.mjs
           fi
-          node scripts/package.mjs "$version"
-          node tests/run.mjs --package "dist/herdr-git-workspace-$version.zip"
       - name: Upload tested package
-        if: runner.os == 'Linux'
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
           name: herdr-git-workspace
@@ -55,4 +69,14 @@ jobs:
             dist/*.zip.sha256
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 1
+
+  windows-files:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node tests/desktop.mjs

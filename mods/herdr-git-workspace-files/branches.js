@@ -1,5 +1,6 @@
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, Input, InputState, ScrollHandle, Scrollbar } from "gpui-base";
+import { h_flex, v_flex, Input, InputState } from "gpui-base";
+import { FloatingScroll } from "./scroll.js";
 import { exec, openOverlay, closeOverlay, theme, props, checking } from "herdr";
 
 const icon = (name, size = 14) => svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
@@ -84,12 +85,12 @@ export class BranchPicker {
     this.rows = [];
     this.at = 0;
     this.handle = cx.focus_handle();
-    this.scroll = ScrollHandle.new();
+    this.scroll = new FloatingScroll(cx);
     this.input = InputState.new({ placeholder: "Search branches or upstreams" });
     this.input.on("change", (_e, cx) => {
       this.at = 0;
       this.error = "";
-      this.scroll.scroll_to_item(0);
+      this.scroll.reset();
       cx.notify();
     });
     this.input.on("submit", (_e, cx) => this.choose(this.filtered()[this.at], cx));
@@ -174,7 +175,8 @@ export class BranchPicker {
         if (e.key === "enter") return this.choose(rows[this.at], cx);
         if (!rows.length || !["up","down"].includes(e.key)) return;
         this.at = (this.at + (e.key === "down" ? 1 : -1) + rows.length) % rows.length;
-        this.scroll.scroll_to_item(this.at === 0 ? 0 : positions[this.at]);
+        this.scroll.handle.scroll_to_item(this.at === 0 ? 0 : positions[this.at]);
+        this.scroll.track(cx);
         cx.stop_propagation();
         cx.notify();
       })
@@ -184,13 +186,11 @@ export class BranchPicker {
           .child(this.repo.on ? this.repo.on + " · " + folder : folder)))
       .child(Input.new(this.input).h(32).px(10).items_center().rounded(6).border_1().border_color(t.accent)
         .bg(t.background).text_color(t.foreground))
-      .child(div().relative().flex_1().min_h(0)
-        .child(v_flex().id("branch-list").size_full().overflow_y_scroll().track_scroll(this.scroll)
+      .child(this.scroll.wrap("branch-list", v_flex()
           .children(children)
           .when(!rows.length, el => el.child(div().p(10).text_color(t.muted)
-            .child(this.loading ? "Loading branches…" : this.error ? "" : this.rows.length ? "No matching branches" : "No branches yet"))))
-        .child(Scrollbar.vertical("branch-list").absolute().inset_0()))
-      .when(Boolean(this.error), el => el.child(div().id("git-error").max_h(96).overflow_y_scrollbar()
+            .child(this.loading ? "Loading branches…" : this.error ? "" : this.rows.length ? "No matching branches" : "No branches yet")))))
+      .when(Boolean(this.error), el => el.child(div().id("git-error").max_h(96).overflow_y_scroll()
         .text_size(12).text_color(t.blocked).child(this.error)))
       .child(h_flex().text_size(11).text_color(t.muted).gap(8)
         .child(div().flex_1().min_w(0).truncate().child(this.busy ? "Switching to " + this.busy + "…" : rows.length === 1 ? "1 branch" : rows.length + " branches"))

@@ -68,13 +68,24 @@ Install the complete Herdr-Git-Workspace layout (herdr-git-workspace) and all fo
 
 | 面板 | 常用操作 |
 | --- | --- |
-| **Files** | 根据状态颜色定位变更文件，搜索分支，查看哪些工作树正在使用这些分支。 |
+| **Files** | 预览 Markdown，编辑本机文本，切换自动换行，浏览分支和工作树。 |
 | **Changes** | 按文件名或路径筛选，暂存文件，查看差异，手写或生成提交说明。 |
 | **Git** | 查看分支和合并历史，打开提交检查文件明细。Pull 仅允许快进合并，Push 使用普通推送。 |
 | **PR** 和 **Issues** | 跨项目搜索、查看 CI 检查、分栏阅读详情。GitLab 的合并请求也显示在 **PR** 中。 |
 
 > [!IMPORTANT]
 > **Generate** 和 **Commit staged** 使用整个暂存区，包括筛选后隐藏的文件。**Stage matches** 和 **Unstage matches** 只操作匹配项。按 **Esc** 清空搜索。
+
+<details>
+<summary>文件预览与编辑</summary>
+
+- **Preview** 会渲染 Markdown。切到 **Edit** 可编辑本机文本，点击 **Save** 或按 <kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd> 保存。文件名旁的小圆点表示有未保存的修改。切回预览可以查看草稿，切换布局或退出前请先保存。
+- 文本默认自动换行。点击工具栏的换行图标或在编辑器中按 <kbd>Alt+Z</kbd> 可切换为横向滚动。面板会记住选择，文件内容不受影响。
+- 点击文件名复制路径，点击文件夹图标定位本机文件。**Open** 默认使用系统关联的应用，旁边的下拉箭头可临时选择其他应用。Windows 调用系统的“打开方式”，Linux 根据桌面环境列出已关联的应用。外部应用打开的是磁盘上已保存的版本。
+- **Quick preview** 使用 macOS 自带的快速查看、Windows 上的 PowerToys Peek 或 QuickLook，或 Linux 上的 GNOME Sushi。可预览的格式取决于本机工具。没有可用预览工具时，可用 **Open** 打开 SVG、PDF、Office 文档等文件。
+- SSH 文件和截断的预览只读。若文件已在外部修改，保存会停止并保留草稿。
+
+</details>
 
 <details>
 <summary>提交说明、SSH 与数据处理</summary>

@@ -11,6 +11,8 @@ The default App directory is `~/.config/herdr-app`. If set, `HERDR_APP_HOME` tak
 ## What the mods can access
 
 - The mods read project files and run Git and directory scans locally or on connected SSH hosts. Staging, switching branches, committing, and syncing can change repository state.
+- **Files** saves local UTF-8 text only if it still matches the original on disk. SSH previews are read-only. For local files, the panel queries installed handlers and preview tools. Opening a file, previewing it externally or revealing it in the file manager requires a click.
+- On macOS, Files uses Launch Services, `osascript`, `open` and Quick Look. On Windows, it uses PowerShell to find optional PowerToys Peek or QuickLook, Explorer and the system app picker, plus `wslpath` for WSL. On Linux, it uses XDG and GIO for app associations, FileManager1 for file selection when available, and optionally GNOME Sushi.
 - **PR** and **Issues** use authenticated `gh` or `glab` sessions. Local Git operations work without a hosting account.
 - **Generate** passes up to 12,000 JavaScript characters of the staged diff to the selected agent CLI. **Git history** also sends style hints derived from recent commit subjects. The CLI may forward this content to a model provider. Review the diff for sensitive information first.
 
@@ -24,7 +26,7 @@ herdr plugin install UNICKCHENG/Herdr-Git-Workspace
 
 Review the preview before confirming. The plugin runs `node scripts/install.mjs --managed` during installation and updates. It skips identical files and records SHA-256 checksums in `mods/herdr-git-workspace-tabs/.herdr-git-workspace.json` for future updates. It registers no background process or restart action. [Verify and activate](#verify-and-activate) the layout once after installation.
 
-The CLI follows the default branch. To pin this release, append `--ref v0.2.1` to the install command. Updates follow the pinned ref until you reinstall without it.
+The CLI follows the default branch. To pin this release, append `--ref v0.3.0` to the install command. Updates follow the pinned ref until you reinstall without it.
 
 ## Coding agent
 
@@ -39,10 +41,10 @@ The [Herdr App guide](https://github.com/herdrdev/herdr-app/blob/master/defaults
 
 ## Install manually
 
-Start from a checkout or download the versioned ZIP and its matching `.zip.sha256` file from [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases). No Node.js or build step is required. Run the following commands in the download directory for v0.2.1. For other versions, follow the guide inside the corresponding ZIP.
+Start from a checkout or download the versioned ZIP and its matching `.zip.sha256` file from [GitHub Releases](https://github.com/UNICKCHENG/Herdr-Git-Workspace/releases). No Node.js or build step is required. Run the following commands in the download directory for v0.3.0. For other versions, follow the guide inside the corresponding ZIP.
 
 ```sh
-version=v0.2.1
+version=v0.3.0
 archive="herdr-git-workspace-$version.zip"
 shasum -a 256 -c "$archive.sha256" && unzip "$archive"
 ```

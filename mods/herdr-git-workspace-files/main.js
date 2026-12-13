@@ -1,7 +1,9 @@
 // Adapted from Herdr App 0.1.21 files with Git status and branch controls.
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, checking, nextCommand } from "herdr";
+import { v_flex, h_flex } from "gpui-base";
+import { spaces, panes, focused, exec, watchFolder, theme, settings, window, props, checking, nextCommand } from "herdr";
+import { FileView } from "./viewer.js";
+import { FloatingScroll } from "./scroll.js";
 import { BranchPicker, gitBar, repository, lastSwitch, openBranches } from "./branches.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -56,7 +58,6 @@ function location() {
 }
 const key = () => JSON.stringify(location());
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
-const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000;
 
 function gitMark(xy) {
@@ -121,7 +122,10 @@ export default class Files extends View {
       return;
     }
     this.lastSwitch = lastSwitch();
+    this.treeScroll = new FloatingScroll(cx);
+    this.fileScroll = { apps: new FloatingScroll(cx), markdown: new FloatingScroll(cx) };
     this.saved = new Map();
+    this.drafts = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     if (checking()) return;
     cx.spawn(async () => {
@@ -300,29 +304,42 @@ export default class Files extends View {
     cx.notify();
   }
 
-  show(path, cx) {
-    this.code?.release(); this.code = null; this.file = path; this.fileError = null;
-    const request = this.previewRequest = {};
+  // A tab or branch change must not silently discard a draft or retarget its save.
+  show(path, cx, closing = false) {
+    const previous = this.viewer;
+    if (previous) {
+      previous.menu = false;
+      this.fileScroll.apps.reset();
+      this.fileScroll.markdown.reset();
+      if (!closing && (previous.dirty || previous.saving)) {
+        previous.source?.blur();
+        this.drafts.set(previous.path, previous);
+      } else previous.dispose();
+    }
+    this.viewer = null;
+    this.file = path;
     if (!path || !cx) return;
-    const context = this.context, root = this.root, on = this.on;
-    cx.timer.after(150, cx => {
-      if (this.previewRequest !== request || this.code || this.fileError) return;
-      request.showLoading = true;
-      cx.notify();
-    });
-    cx.spawn(async cx => {
-      try {
-        const text = await readTextFile(under(root, path), { on });
-        if (this.previewRequest !== request || !this.current(context)) return;
-        if (text === null) { this.fileError = "This file is no longer available"; return; }
-        if (text.includes("\0")) { this.fileError = "Binary file · no text preview"; return; }
-        const t = theme(), ext = path.includes(".") ? path.split(".").pop() : "txt";
-        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true,
-          value: text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text,
-          syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
-      } catch { if (this.previewRequest === request && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
-      finally { if (this.previewRequest === request) cx.notify(); }
-    });
+    const absolute = under(this.root, path);
+    if (!this.on && this.drafts.has(absolute)) {
+      this.viewer = this.drafts.get(absolute);
+      this.drafts.delete(absolute);
+      this.viewer.confirm = false;
+    } else {
+      const view = new FileView(absolute, this.on, cx => {
+        if (this.viewer !== view) return;
+        this.show(null, cx, true);
+        cx.notify();
+      }, this.fileScroll);
+      this.viewer = view;
+      view.load(cx);
+    }
+    cx.notify();
+  }
+
+  close() {
+    this.context?.watch?.pending?.cancel();
+    this.viewer?.dispose();
+    this.drafts?.forEach(view => view.dispose());
   }
 
   rows(prefix, depth, out, t) {
@@ -331,11 +348,13 @@ export default class Files extends View {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
       const color = gitColor(t, mark);
+      const draft = !this.on && !entry.dir && this.drafts.get(under(this.root, path))?.dirty;
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
         .child(entry.dir ? svg(`mods/herdr-git-workspace-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/herdr-git-workspace-files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(color ?? t.muted))
         .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.foreground).child(entry.name))
+        .when(!!draft, el => el.child(div().size(6).rounded_full().bg(t.accent).tooltip("Unsaved changes")))
         .when(Boolean(color), el => el.child(h_flex().w(14).flex_none().items_center().justify_center()
           .child(entry.dir ? div().size(6).rounded_full().bg(color) : div().text_size(11).font_medium().text_color(color).child(mark)))));
       if (entry.dir && open) this.rows(path, depth + 1, out, t);
@@ -348,24 +367,20 @@ export default class Files extends View {
     if (!checking() && key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     const t = theme();
-    const font = this.code ? settings() : null;
     const bare = props()?.bare === true;
     const waiting = this.loading && !this.entries.has("");
     const empty = waiting ? (this.context.showLoading ? "Loading files…" : "") : this.root ? "No files" : "No folder";
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
-      .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+      .when(!this.viewer, row => row.child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
         .when(bare, el => el.text_size(12.5))
         .when(!bare, el => el.border_b(1).border_color(t.border))
-        .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? "")))
-      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.root?.split(/[\\/]/).pop() ?? ""))))
+      .when(!this.file, el => el.child(this.treeScroll.wrap("files-tree", v_flex().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || (!this.entries.get("")?.length && !!empty), el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || empty)))
-        .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
-      .when(Boolean(this.file), el => el.child(this.code
-        ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
-        : div().p(12).flex_1().text_color(t.dim).child(this.fileError || (this.previewRequest.showLoading ? "Loading file…" : ""))))
+        .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total"))))))
+      .when(!!this.viewer, el => el.child(this.viewer.render(t)))
       .when(Boolean(this.repo), el => el.child(gitBar(this.repo, t)));
   }
 }

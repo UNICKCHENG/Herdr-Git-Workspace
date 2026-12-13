@@ -157,6 +157,39 @@ try {
     execFileSync(process.execPath, [join(import.meta.dirname, suite)], { ...options, stdio: "inherit" });
   }
   if (values.native) {
+    // The normal Files check only displays the tree. Exercise each file surface
+    // without reading real workspace files, opening other apps, or writing edits.
+    const viewer = join(home, "mods/viewer-check");
+    cpSync(join(home, "mods/herdr-git-workspace-files"), viewer, { recursive: true });
+    writeFileSync(join(viewer,"main.js"), `
+      import { View } from "gpui-kit";
+      import { h_flex, v_flex } from "gpui-base";
+      import { theme } from "herdr";
+      import { FileView } from "./viewer.js";
+      import { FloatingScroll } from "./scroll.js";
+      export default class ViewerCheck extends View {
+        init(_, cx) {
+          this.files = ["notes.md", "main.js", "draft.md", "book.xlsx", "remote.md"].map((name,i) => {
+            const doc = new FileView("/example/"+name, i===4 ? "server" : null, () => {},
+              {apps:new FloatingScroll(cx), markdown:new FloatingScroll(cx)});
+            if (i!==4) doc.apps = { name:"Example", choices:[{name:"Another editor",path:"/Example.app"}], chooser:true };
+            if (i===3) {
+              doc.menu = true;
+              doc.apps.choices = Array.from({length:20}, (_,n)=>({name:"Editor "+n,path:"/Editor"+n+".app"}));
+              doc.scroll.apps.paint({top:8, height:70, wide:true});
+            }
+            if (!doc.type) doc.openText("# Title\\n\\nA line of **Markdown**.\\n");
+            if (i===2 || i===4) doc.mode(true,cx);
+            if (i===2) { doc.dirty=true; doc.confirm=true; doc.error="Local edits"; }
+            return doc;
+          });
+        }
+        render() {
+          return h_flex().children(this.files.map((doc,i) =>
+            v_flex().id("document-"+i).w(280).h(500).child(doc.render(theme()))));
+        }
+      }
+    `);
     // A normal herdr-git-workspace-git check opens the history list. Render the overlay as
     // well, using a separate copy so the installed module stays untouched.
     const fixture = join(home, "mods/review-check");
@@ -215,7 +248,7 @@ try {
         }
       }
     `);
-    for (const mod of [...mods, "review-check", "composer-check"]) {
+    for (const mod of [...mods, "viewer-check", "review-check", "composer-check"]) {
       execFileSync("herdr-app", ["check", join(home, "mods", mod)], {
         ...options, stdio: "inherit", timeout: 30000,
       });

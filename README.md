@@ -68,13 +68,24 @@ Click a panel at the top right to open it. Click again to close it. Each space r
 
 | Panel | What you can do |
 | --- | --- |
-| **Files** | Follow status colors to changed files, search branches, and see which worktrees use them. |
+| **Files** | Preview Markdown, edit local text, toggle word wrap, and browse branches and worktrees. |
 | **Changes** | Filter by file name or path, stage files, review the diff, and write or generate a commit message. |
 | **Git** | Trace branches and merges, open a commit to inspect its files, pull with fast-forward only, or push. |
 | **PR** and **Issues** | Search across projects, open CI checks, and read a description in a split pane. GitLab merge requests appear in **PR**. |
 
 > [!IMPORTANT]
 > **Generate** and **Commit staged** use all staged files, including those hidden by the filter. **Stage matches** and **Unstage matches** only affect search results. Press **Esc** to clear the filter.
+
+<details>
+<summary>File previews and editing</summary>
+
+- **Preview** renders Markdown. Switch to **Edit** to change local text and use **Save** or <kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd>. A dot marks unsaved changes. Previewing a draft keeps it in memory. Save before switching layouts or quitting.
+- Word wrap starts on. Toggle it in the toolbar or press <kbd>Alt+Z</kbd> in the editor. The choice is remembered and does not change the file.
+- Click the filename to copy its path or the folder icon to locate a local file. **Open** uses the system default. Use the arrow beside it to choose another app for the saved file. Windows offers its system picker. On Linux, choices depend on the registered desktop apps.
+- **Quick preview** uses macOS Quick Look, PowerToys Peek or QuickLook on Windows, or GNOME Sushi on Linux. Format support depends on the viewer. If no previewer is available, use **Open** for SVG, PDF, Office documents and other files.
+- SSH files and truncated previews are read-only. If the file changes on disk, save stops and keeps your draft.
+
+</details>
 
 <details>
 <summary>Commit messages, SSH and data sharing</summary>
