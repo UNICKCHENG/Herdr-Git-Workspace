@@ -6,8 +6,10 @@ on:
     paths-ignore: &docs
       - 'README*.md'
       - 'CONTRIBUTING.md'
+      - 'AGENTS.md'
       - 'docs/**'
       - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
   pull_request:
     paths-ignore: *docs
   workflow_dispatch:
@@ -25,9 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - name: Leave tagged commits to Release
         id: release
         if: github.event_name == 'push' && github.ref_type == 'branch'
@@ -35,10 +34,15 @@ jobs:
         run: |
           # Match lightweight tags and the peeled commits of annotated tags.
           # If tags cannot be read, run the tests here as usual.
-          if git ls-remote --tags origin 'v[0-9]*' |
+          if git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" 'v[0-9]*' |
             grep -E "^${GITHUB_SHA}[[:space:]]refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\^\{\})?$"; then
             echo 'covered=true' >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/checkout@v7
+        if: steps.release.outputs.covered != 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'push' && github.ref_type == 'tag' && '0' || '1' }}
       - uses: actions/setup-node@v7
         if: steps.release.outputs.covered != 'true'
         with:
@@ -55,6 +59,9 @@ jobs:
             version="v0.0.0-dev.g${GITHUB_SHA::12}"
             if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="$GITHUB_REF_NAME"; fi
             node scripts/package.mjs "$version"
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              node scripts/release-notes.mjs "$version" > dist/release-notes.md
+            fi
             node tests/run.mjs --package "dist/herdr-git-workspace-$version.zip"
           else
             node tests/run.mjs
@@ -67,6 +74,7 @@ jobs:
           path: |
             dist/*.zip
             dist/*.zip.sha256
+            dist/release-notes.md
           if-no-files-found: error
           compression-level: 0
           retention-days: 1

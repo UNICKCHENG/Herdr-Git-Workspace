@@ -39,13 +39,7 @@ jobs:
           if [[ "$tag" == *-* ]]; then
             flags+=(--prerelease --latest=false)
           fi
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          notes="## Installation
-          Download [$archive]($url/releases/download/$tag/$archive) and its [SHA-256 checksum]($url/releases/download/$tag/$archive.sha256).
-          Extract the archive and follow the [Herdr App installation and upgrade guide]($url/blob/$tag/INSTALL.md).
-
-          Herdr-Git-Workspace adds a Git sidebar for local and SSH projects. After installation, select **Herdr-Git-Workspace** in Herdr App settings. Git is required on the repository host."
           gh release create "$tag" "$archive" "$archive.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Herdr-Git-Workspace $tag" \
-            --notes "$notes" --generate-notes "${flags[@]}"
+            --notes-file release-notes.md --generate-notes "${flags[@]}"
