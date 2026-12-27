@@ -93,6 +93,21 @@ function gitColor(t, mark) {
   return null;
 }
 
+// exec has no stdin, so keep each Windows command line well under its limit.
+async function markIgnored(path, on, entries) {
+  const batches = [];
+  for (let i = 0; i < entries.length; i += 100) batches.push(entries.slice(i, i + 100));
+  await Promise.all(batches.map(async batch => {
+    try {
+      const r = await exec("git", ["-c", "core.quotePath=false", "-C", path, "check-ignore", "--", ...batch.map(e => "./" + e.name)], { on });
+      const ignored = new Set(r.stdout.split("\n"));
+      for (const entry of batch) entry.ignored = ignored.has("./" + entry.name);
+    } catch { /* Without Git the names simply stay undimmed. */ }
+  }));
+  return entries;
+}
+
+// Ask Git from the listed folder itself, so nested repositories apply their own rules.
 async function directory(path, on) {
   const windowsDirectory = async () => {
     // Windows PowerShell otherwise uses the console code page; exec decodes UTF-8.
@@ -102,10 +117,14 @@ async function directory(path, on) {
     const r = await exec("powershell", ["-NoProfile", "-Command", "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); & { param($p) @(Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop | Where-Object Name -ne '.git' | Select-Object -First 501 | ForEach-Object { @{ name=$_.Name; dir=($_.PSIsContainer -and (-not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $_.LinkType -or ($_.Target -and [IO.Directory]::Exists(([IO.Path]::Combine([IO.Path]::GetDirectoryName($_.FullName), $_.Target[0])))))) } }) | ConvertTo-Json -Compress } '" + path.replace(/['‘’‚‛]/g, "$&$&") + "'"], { on });
     if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder");
     const result = JSON.parse(r.stdout || "[]");
-    return Array.isArray(result) ? result : [result];
+    return markIgnored(path, on, Array.isArray(result) ? result : [result]);
   };
   if (!on && window()?.platform === "windows" && !settings()?.wsl) return windowsDirectory();
-  const script = 'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"';
+  // One command lists and checks, so dimmed names never flash and SSH needs no second round trip.
+  // An empty kind separates the entries from the ignored names. Outside a repository Git prints none.
+  // The ./ prefix keeps Git from reading names such as ":(top)x" as pathspec magic.
+  const script = 'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; printf "\\0"; '
+    + 'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do name=${p##*/}; [ "$name" = .git ] && continue; printf "./%s\\0" "$name"; n=$((n+1)); [ "$n" -gt 503 ] && break; done 2>/dev/null | git -C "$1" check-ignore -z --stdin 2>/dev/null; test -d "$1"';
   let r;
   try { r = await exec("sh", ["-c", script, "files", path], { on }); }
   catch (e) {
@@ -114,7 +133,10 @@ async function directory(path, on) {
   }
   if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder");
   const fields = r.stdout.split("\0"), out = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) out.push({ name: fields[i + 1], dir: fields[i] === "d" });
+  let i = 0;
+  for (; fields[i]; i += 2) out.push({ name: fields[i + 1], dir: fields[i] === "d" });
+  const ignored = new Set(fields.slice(i + 1));
+  for (const entry of out) entry.ignored = ignored.has("./" + entry.name);
   return out;
 }
 
@@ -373,8 +395,8 @@ export default class Files extends View {
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
         .child(entry.dir ? svg(`mods/herdr-git-workspace-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
-        .child(svg(`mods/herdr-git-workspace-files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(color ?? t.muted))
-        .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.foreground).child(entry.name))
+        .child(svg(`mods/herdr-git-workspace-files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(color ?? (entry.ignored ? t.dim : t.muted)))
+        .child(div().flex_1().min_w(0).truncate().text_color(color ?? (entry.ignored ? t.dim : t.foreground)).child(entry.name))
         .when(!!draft, el => el.child(div().size(6).rounded_full().bg(t.accent).tooltip("Unsaved changes")))
         .when(Boolean(color), el => el.child(h_flex().w(14).flex_none().items_center().justify_center()
           .child(entry.dir ? div().size(6).rounded_full().bg(color) : div().text_size(11).font_medium().text_color(color).child(mark)))));

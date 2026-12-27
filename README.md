@@ -70,7 +70,7 @@ Click a panel at the top right to open it. Click again to close it. Each space r
 
 | Panel | What you can do |
 | --- | --- |
-| **Files** | Preview images, Markdown and HTML, manage ports, edit local text, and browse branches and worktrees. |
+| **Files** | Preview images, Markdown and HTML, manage ports, edit local text, and browse branches and worktrees. Ignored files are dimmed, including in nested repositories. |
 | **Changes** | Filter by file name or path, stage files, review the diff, and write or generate a commit message. |
 | **Git** | Trace branches and merges, open a commit to inspect its files, pull with fast-forward only, or push. |
 | **PR** and **Issues** | Search across projects, open CI checks, and read a description in a split pane. GitLab merge requests appear in **PR**. |

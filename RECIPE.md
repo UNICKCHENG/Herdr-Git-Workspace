@@ -9,7 +9,7 @@ A collapsible Git sidebar sits beside the active terminal in Herdr App. It follo
 ## What you see
 
 - Herdr's spaces and agents occupy a 268 px sidebar on the left. The terminal sits in the center under a 46 px tab bar. The top-right controls read **Files**, **Changes**, **Git**, **PR**, and **Issues** in that order. They collapse to icons when space is tight.
-- The resizable right sidebar starts at 368 px and ranges from 280 to 900 px. **Files** keeps branches and worktrees at the bottom. New files use the theme's green, modified files use its warning color, and deletions and conflicts use red. Parent directories inherit the highest-priority status.
+- The resizable right sidebar starts at 368 px and ranges from 280 to 900 px. **Files** keeps branches and worktrees at the bottom. New files use the theme's green, modified files use its warning color, and deletions and conflicts use red. Parent directories inherit the highest-priority status. Entries ignored by Git use the dim text color.
 - **Changes** lists staged and unstaged files at the top, shows the diff in the middle, and pins the commit editor and generation controls to the bottom. **Git** draws branch lines to the left of commit messages. Commit details show additions, deletions, and a patch for each file.
 - **PR** and **Issues** keep the heading, state filters, search, sort, and view controls fixed. Repository headers are 35 px tall and item rows are 62 px tall. Use 13 px titles with the number, author, and available branch names on the second line. Reserve the right edge for CI status, update time, and the copy button.
 
@@ -41,7 +41,7 @@ Start with Herdr's `main` layout. Save it as `layouts/herdr-git-workspace.json` 
 
 Use Herdr's `spaces`, `panes`, and `focused` to identify the workspace and host. Use `theme` for colors and `exec` for commands. Switch panels with `layout.select`, display details with `openOverlay`, and move them to the right with `pane.split`. The file tree uses `watchFolder`. The worktree picker uses the built-in `worktree` mod. Tint bundled SVGs and Herdr icons with the current theme.
 
-Run Git, file discovery, and previews on the machine hosting the project. Batch repository discovery with `sh`, `find`, `sed`, and Git. Fall back to a separate `find` or PowerShell scan when needed. Use `gh` or `glab` for GraphQL queries. When the user requests a commit message, invoke the selected agent CLI. Read Codex model choices from that machine's model cache.
+Run Git, file discovery, and previews on the machine hosting the project. Batch repository discovery with `sh`, `find`, `sed`, and Git. Fall back to a separate `find` or PowerShell scan when needed. List a folder and run `git check-ignore` from it in the same command, only for expanded folders, so nested repositories use their own rules. Use `gh` or `glab` for GraphQL queries. When the user requests a commit message, invoke the selected agent CLI. Read Codex model choices from that machine's model cache.
 
 ## Watch out
 
@@ -53,7 +53,7 @@ Run Git, file discovery, and previews on the machine hosting the project. Batch 
 ## Done when
 
 1. All four mods pass `herdr-app check`. Switching to the layout reveals all five controls and leaves built-in layouts available.
-2. The file tree marks additions, modifications, and conflicts. Unstaging refreshes the diff. Commits contain only staged changes.
+2. The file tree marks additions, modifications, and conflicts, and dims ignored entries, including those in nested repositories. Unstaging refreshes the diff. Commits contain only staged changes.
 3. History details handle initial and merge commits, renames, Chinese filenames, and binary files.
 4. Each remote project appears only once across repositories. The CI and copy buttons work independently. Scrolling, expanding a description, and moving it to a pane preserve the selected item.
 5. Returning to a space restores its panel selection. Closing the sidebar gives the available width back to the terminal.

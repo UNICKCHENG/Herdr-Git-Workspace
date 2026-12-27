@@ -70,7 +70,7 @@ Install the complete Herdr-Git-Workspace layout (herdr-git-workspace) and all fo
 
 | 面板 | 常用操作 |
 | --- | --- |
-| **Files** | 预览图片、Markdown 和 HTML，管理端口，编辑本机文本，浏览分支和工作树。 |
+| **Files** | 预览图片、Markdown 和 HTML，管理端口，编辑本机文本，浏览分支和工作树。被 Git 忽略的文件会淡化显示，嵌套仓库同样适用。 |
 | **Changes** | 按文件名或路径筛选，暂存文件，查看差异，手写或生成提交说明。 |
 | **Git** | 查看分支和合并历史，打开提交检查文件明细。Pull 仅允许快进合并，Push 使用普通推送。 |
 | **PR** 和 **Issues** | 跨项目搜索、查看 CI 检查、分栏阅读详情。GitLab 的合并请求也显示在 **PR** 中。 |
