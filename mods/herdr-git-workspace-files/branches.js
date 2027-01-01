@@ -29,10 +29,10 @@ export function openBranches(repo) {
 
 export function gitBar(repo, t) {
   const branch = repo.branch || "Detached HEAD";
-  const button = (id, hint, click) => h_flex().id(id).h(25).px(7).gap(6).items_center()
+  const button = (id, hint, click) => h_flex().id(id).h(24).px(7).gap(6).items_center()
     .rounded(6).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
     .tooltip(hint).accessibility_label(hint).on_click(click);
-  return h_flex().h(35).flex_none().items_center().px(7).gap(5).border_t(1).border_color(t.border)
+  return h_flex().h(32).flex_none().items_center().px(7).gap(5).border_t(1).border_color(t.border)
     .text_size(12).text_color(t.muted)
     .child(button("files-branch", "Switch branch · " + branch, () => openBranches(repo))
       .flex_initial().min_w(0).child(icon("git-branch"))
@@ -98,6 +98,12 @@ export class BranchPicker {
     this.handle.focus();
     this.input.focus();
     this.loading = true;
+    this.showLoading = false;
+    this.delay = cx.timer?.after(150, cx => {
+      if (!this.loading) return;
+      this.showLoading = true;
+      cx.notify();
+    });
     cx.spawn(async cx => {
       try {
         const r = await exec("git", ["for-each-ref", "--sort=-committerdate", branchFormat, "refs/heads", "refs/remotes"],
@@ -105,8 +111,17 @@ export class BranchPicker {
         if (r.code !== 0) throw new Error(r.stderr.trim() || "Could not read branches.");
         this.rows = branches(r.stdout);
       } catch (e) { this.error = String(e); }
-      finally { this.loading = false; cx.notify(); }
+      finally {
+        this.loading = false;
+        this.showLoading = false;
+        this.delay?.cancel?.();
+        cx.notify();
+      }
     });
+  }
+
+  close() {
+    this.delay?.cancel?.();
   }
 
   filtered() {
@@ -168,6 +183,9 @@ export class BranchPicker {
       }
     }
     const folder = this.repo.root.split("/").pop();
+    const emptyMessage = this.loading
+      ? (this.showLoading ? "Loading branches…" : "")
+      : this.error ? "" : this.rows.length ? "No matching branches" : "No branches yet";
     return v_flex().id("branch-picker").size_full().p(14).gap(10).bg(t.popover).text_color(t.foreground)
       .text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
@@ -188,8 +206,7 @@ export class BranchPicker {
         .bg(t.background).text_color(t.foreground))
       .child(this.scroll.wrap("branch-list", v_flex()
           .children(children)
-          .when(!rows.length, el => el.child(div().p(10).text_color(t.muted)
-            .child(this.loading ? "Loading branches…" : this.error ? "" : this.rows.length ? "No matching branches" : "No branches yet")))))
+          .when(!rows.length && Boolean(emptyMessage), el => el.child(div().p(10).text_color(t.muted).child(emptyMessage)))))
       .when(Boolean(this.error), el => el.child(div().id("git-error").max_h(96).overflow_y_scroll()
         .text_size(12).text_color(t.blocked).child(this.error)))
       .child(h_flex().text_size(11).text_color(t.muted).gap(8)

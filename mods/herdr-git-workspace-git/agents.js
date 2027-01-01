@@ -6,9 +6,28 @@ const options = {
   pi:["-p","--no-session","--no-tools","--no-extensions","--no-skills","--no-context-files"],
   cursor:["-p","--mode","ask","--output-format","text"],
 };
-export async function installed(on) {
+async function probe(on) {
   const agents = await knownAgents({on});
   return agents.filter(a=>a.installed && Object.hasOwn(options,a.key) && a.run?.length);
+}
+// Switching spaces rebuilds the composer. Remember each host's agents briefly,
+// but probe again after a failure or when nothing was found.
+const found=new Map(), MAX_HOSTS=16;
+export function installed(on) {
+  const host=on??null, now=Date.now();
+  for(const [name,entry] of found)if(now>=entry.until)found.delete(name);
+  const hit=found.get(host);
+  if(hit) {
+    // Maps keep insertion order, so the first host is the least recently used.
+    found.delete(host);found.set(host,hit);
+    return hit.agents;
+  }
+  while(found.size>=MAX_HOSTS)found.delete(found.keys().next().value);
+  const entry={agents:probe(on),until:now+60000};
+  const forget=()=>{if(found.get(host)===entry)found.delete(host);};
+  found.set(host,entry);
+  entry.agents.then(list=>{if(!list.length)forget();},forget);
+  return entry.agents;
 }
 export async function models(on,key) {
   if(key==="claude") return ["sonnet","opus","haiku"];

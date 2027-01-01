@@ -1,7 +1,7 @@
 // Adapted from Herdr App 0.1.21 files with Git status and branch controls.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, exec, watchFolder, theme, settings, window, props, checking, nextCommand, closeOverlay } from "herdr";
+import { spaces, panes, focused, exec, watchFolder, theme, settings, window, props, checking, nextCommand, closeOverlay, layout } from "herdr";
 import { FileView } from "./viewer.js";
 import { PreviewConfirmation } from "./address.js";
 import { Ports, openPorts } from "./ports.js";
@@ -60,6 +60,22 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id };
 }
 const key = () => JSON.stringify(location());
+function findPanel(node) {
+  if (!node) return null;
+  if (node.id === "panel") return node;
+  for (const child of node.children ?? []) {
+    const hit = findPanel(child);
+    if (hit) return hit;
+  }
+  return null;
+}
+const MAX_SAVED = 8;
+function cloneEntries(entries) {
+  const copy = new Map();
+  if (!entries) return copy;
+  for (const [k, list] of entries) copy.set(k, list.map(entry => ({ ...entry })));
+  return copy;
+}
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 const PER_FOLDER = 500, TOTAL = 5000;
 
@@ -175,15 +191,30 @@ export default class Files extends View {
         if (command === "branches" && this.repo && this.current(this.context)) openBranches(this.repo);
       }
     });
-    this.refresh(cx);
+    if (this.visible()) this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
   }
 
+  visible() {
+    if (window()?.visible === false) return false;
+    if (props()?.bare !== true) return true;
+    try {
+      const panel = typeof layout === "function" ? findPanel(layout()) : null;
+      return !panel || (!panel.hidden && panel.children?.[0]?.active === "files");
+    } catch {
+      return true;
+    }
+  }
+
   refreshIfDue(cx) {
+    const shown = this.visible();
     const active = window()?.active !== false, context = this.context;
     const refocused = active && this.windowActive === false;
     this.windowActive = active;
-    if (!context) return;
+    if (!context) {
+      if (shown && active && !this.loading) this.refresh(cx);
+      return;
+    }
     const change = lastSwitch();
     if (change && change !== this.lastSwitch) {
       this.lastSwitch = change;
@@ -194,6 +225,13 @@ export default class Files extends View {
       }
     }
     if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
+    if (!shown) {
+      this.wasHidden = true;
+      return;
+    }
+    const revealed = this.wasHidden;
+    this.wasHidden = false;
+    if (revealed && context.dirtyAt) context.catchUp = true;
     if (!active || this.loading) return;
     const now = Date.now();
     if (context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt) this.refresh(cx);
@@ -211,7 +249,7 @@ export default class Files extends View {
           const paths = await watch.pending;
           if (paths.length && context.watch === watch && this.current(context)) {
             context.dirtyAt = Date.now() + 1;
-            this.refreshIfDue(cx);
+            if (this.visible()) this.refreshIfDue(cx);
           }
         }
       } catch {
@@ -224,29 +262,63 @@ export default class Files extends View {
     return this.context === context && key() === context.key;
   }
 
+  saveSnapshot(contextKey) {
+    const snapshot = {
+      folders: new Set(this.folders),
+      file: this.file,
+      entries: cloneEntries(this.entries),
+      marks: { ...this.marks },
+      repo: this.repo ? { ...this.repo } : null,
+      limited: Boolean(this.limited),
+    };
+    this.saved.delete(contextKey);
+    this.saved.set(contextKey, snapshot);
+    while (this.saved.size > MAX_SAVED) {
+      this.saved.delete(this.saved.keys().next().value);
+    }
+  }
+
+  readSnapshot(contextKey) {
+    const saved = this.saved.get(contextKey);
+    if (!saved) return null;
+    this.saved.delete(contextKey);
+    this.saved.set(contextKey, saved);
+    return saved;
+  }
+
   async loadFolder(path, context) {
     const { on, cwd: root } = context;
     const entries = await directory(path ? under(root, path) : root, on);
-    if (!this.current(context) || (path && !this.folders.has(path))) return;
+    if (!this.current(context) || (path && !this.folders.has(path))) return false;
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
     this.entries.set(path, entries.slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used))).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
-    if (entries.length > PER_FOLDER || used + entries.length > TOTAL) this.limited = true;
+    const hitLimit = entries.length > PER_FOLDER || used + entries.length > TOTAL;
+    if (hitLimit) this.limited = true;
+    return hitLimit;
   }
 
   refresh(cx) {
     const { cwd, on } = location(), next = key();
     const visiting = next !== this.context?.key;
     if (visiting) {
-      this.repo = null;
       if (this.context) {
-        this.saved.set(this.context.key, { folders: this.folders, file: this.file });
+        this.saveSnapshot(this.context.key);
         this.context.watch?.pending?.cancel();
       }
-      const saved = this.saved.get(next);
-      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
-      this.pending = new Set(); this.marks = {}; this.show(null); this.error = null; this.limited = false;
+      const saved = this.readSnapshot(next);
+      this.context = { key: next, cwd, on, dirtyAt: 0 };
+      this.root = cwd;
+      this.on = on;
+      this.entries = saved ? cloneEntries(saved.entries) : new Map();
+      this.folders = new Set(saved?.folders);
+      this.pending = new Set();
+      this.marks = saved?.marks ? { ...saved.marks } : {};
+      this.repo = saved?.repo ? { ...saved.repo } : null;
+      this.show(null);
+      this.error = null;
+      this.limited = Boolean(saved?.limited);
       this.loading = false;
-      if (saved?.file) this.show(saved.file, cx);
+      if (saved?.file) this.show(saved.file, cx, false, false);
     }
     const context = this.context;
     const now = Date.now();
@@ -267,8 +339,8 @@ export default class Files extends View {
     context.catchUp = false;
     context.pollAt = context.watchAt = now + 10000;
     this.loading = true;
-    this.limited = false;
-    if (visiting) {
+    if (!this.entries.has("")) this.limited = false;
+    if (visiting && !this.entries.has("")) {
       cx.timer.after(150, cx => {
         if (!this.current(context) || !this.loading || this.entries.has("")) return;
         context.showLoading = true;
@@ -279,6 +351,7 @@ export default class Files extends View {
       try {
         this.watch(cwd, context, cx);
         const dirtyAtListing = context.dirtyAt;
+        let limited = false;
         for (const path of ["", ...this.folders]) {
           if (!this.current(context)) return;
           // Switching branches can remove an expanded directory.
@@ -291,8 +364,10 @@ export default class Files extends View {
               continue;
             }
           }
-          await this.loadFolder(path, context);
+          if (await this.loadFolder(path, context)) limited = true;
         }
+        if (!this.current(context)) return;
+        this.limited = limited;
         const repo = await repository(cwd, on).catch(() => null);
         if (!this.current(context)) return;
         if (this.repo && this.repo.branch !== repo?.branch && this.file) this.show(null);
@@ -318,8 +393,10 @@ export default class Files extends View {
         this.marks = marks; this.error = null;
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally {
-        if (this.context === context) this.loading = false;
-        cx.notify();
+        if (this.context === context) {
+          this.loading = false;
+          cx.notify();
+        }
       }
     });
   }
@@ -338,7 +415,7 @@ export default class Files extends View {
         cx.spawn(async cx => {
           try { await this.loadFolder(path, context); }
           catch (e) { if (this.current(context)) this.error = String(e); }
-          finally { if (this.context === context) this.pending.delete(path); cx.notify(); }
+          finally { if (this.context === context) { this.pending.delete(path); cx.notify(); } }
         });
       }
     }
@@ -346,7 +423,7 @@ export default class Files extends View {
   }
 
   // A tab or branch change must not silently discard a draft or retarget its save.
-  show(path, cx, closing = false) {
+  show(path, cx, closing = false, notify = true) {
     const previous = this.viewer;
     if (previous) {
       previous.menu = false;
@@ -374,7 +451,7 @@ export default class Files extends View {
       this.viewer = view;
       view.load(cx);
     }
-    cx.notify();
+    if (notify) cx.notify();
   }
 
   async close() {
@@ -409,12 +486,18 @@ export default class Files extends View {
     if (this.picker) return this.picker.render();
     if (this.detached) return v_flex().size_full().text_size(13).text_color(theme().foreground)
       .bg(theme().background).child(this.viewer.render(theme()));
-    if (!checking() && key() !== this.context?.key) this.refresh(cx);
-    else this.refreshIfDue(cx);
+    if (!checking()) {
+      if (this.visible()) {
+        if (key() !== this.context?.key) this.refresh(cx);
+        else this.refreshIfDue(cx);
+      } else {
+        this.wasHidden = true;
+      }
+    }
     const t = theme();
     const bare = props()?.bare === true;
     const waiting = this.loading && !this.entries.has("");
-    const empty = waiting ? (this.context.showLoading ? "Loading files…" : "") : this.root ? "No files" : "No folder";
+    const empty = waiting ? (this.context?.showLoading ? "Loading files…" : "") : this.root ? "No files" : "No folder";
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .when(!this.viewer, row => row.child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()

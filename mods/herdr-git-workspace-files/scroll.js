@@ -4,13 +4,21 @@ import { theme } from "herdr";
 
 // Updating this child leaves the file tree, popup and Markdown content intact.
 class Thumb extends View {
-  init() { this.mark = {}; }
-  update(mark) { this.mark = mark; }
+  init() {
+    this.mark = {};
+    this.last = { top: 0, height: 0, wide: false };
+  }
+  update(mark) {
+    this.mark = mark;
+    if (mark?.height) this.last = mark;
+  }
   render() {
-    const { top, height, wide } = this.mark;
-    return div().size_full().relative().when(!!height, el => el.child(div().id("thumb")
+    const visible = Boolean(this.mark?.height);
+    const { top = 0, height = 0, wide = false } = visible ? this.mark : this.last;
+    return div().size_full().relative().child(div().id("thumb")
       .absolute().top(top).right(2).h(height).rounded(4).bg(theme().muted)
-      .w(wide ? 5 : 3).transition("width", 100).opacity(wide ? 0.76 : 0.48)));
+      .w(wide ? 5 : 3).opacity(visible ? (wide ? 0.76 : 0.48) : 0)
+      .transition("width", 100).transition("opacity", 140));
   }
 }
 

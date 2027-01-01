@@ -1,23 +1,25 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { props, theme, checking, window as appWindow, openOverlay, nextCommand, layout, notify } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { props, theme, checking, window as appWindow, openOverlay, nextCommand, layout, notify, settings } from "herdr";
 import { location, findRepo, history, status } from "./git.js";
-import { icon, label, gap, line, button, scroll, note, graph, lanes, age, delayedHint } from "./ui.js";
+import { icon, label, gap, line, button, scroll, note, graph, lanes, age, delayedHint, panelWidth, keepRecent } from "./ui.js";
 import { Review } from "./review.js";
 import { Changes } from "./changes.js";
 import { Dialog, revision } from "./dialogs.js";
 
 const shown = n => n?.id==="panel" ? !n.hidden && n.children?.[0]?.active==="git" : n?.children?.some(shown);
 const key = () => JSON.stringify(location());
+const blank = () => ({repo:null,s:null,rows:[],graphs:[],span:1,more:false,limit:60,cache:new Map()});
 
 export default class Git extends View {
   init(_,cx) {
     if(props()?.role==="changes"){this.dialog=new Changes(cx);return;}
     if(props()?.mode) { this.dialog=props().mode==="detail"?new Review(props(),cx):new Dialog(props(),cx); return; }
     this.all=true;
-    this.width=360;
-    this.rows=[];
-    this.cache=new Map();this.limit=60;
+    this.width=panelWidth();
+    this.list=ScrollHandle.new();
+    this.snapshots=new Map();
+    this.enter(null);
     if(checking()) return;
     this.tick(cx);
     cx.timer.every(1000,cx=>this.tick(cx));
@@ -27,7 +29,7 @@ export default class Git extends View {
         if(!this.s || this.key!==key() || !shown(layout())) continue;
         if(["pull","push"].includes(name)) this.open(name);
         if(name==="detail" && this.rows.length) this.open("detail",{item:this.rows[0]});
-        if(name==="refresh") this.load(cx);
+        if(name==="refresh") this.load(cx,{manual:true});
       }
     });
   }
@@ -36,40 +38,75 @@ export default class Git extends View {
     if(!shown(layout()) || appWindow()?.visible===false) return;
     if(this.key!==key() || this.version!==revision() || this.branchEvent!==globalThis[Symbol.for("herdr-git-workspace-files.last-switch")] || (!this.loading && appWindow()?.active!==false && Date.now()>=this.next)) this.load(cx);
   }
-  load(cx) {
-    const at=location(), next=key();
-    if(next!==this.key) {
-      this.cache.clear();this.key=next; this.s=null; this.repo=null; this.rows=[]; this.limit=60;
+  // Save the folder being left, then show the next one's last known history.
+  // Pull and Push stay off while that copy is stale.
+  enter(next) {
+    if(this.s) {
+      this.matchScope();
+      const {repo,s,rows,graphs,span,more,limit,all,cache}=this;
+      keepRecent(this.snapshots,this.key,{repo,s,rows,graphs,span,more,limit,all,cache});
+    }
+    const saved=this.snapshots.get(next);
+    this.key=next;this.stale=!!saved;this.error=null;this.loadingMore=false;
+    Object.assign(this,saved??blank());
+  }
+  // The old rows stay up while another scope loads. If it never arrived,
+  // select the scope those rows belong to again.
+  matchScope() {
+    const shown=this.cache.get(!this.all);
+    if(shown && !this.cache.has(this.all)) {this.all=!this.all;Object.assign(this,shown);}
+  }
+  // The list keeps one native scroll area. Start at the top for other content.
+  rewind() {
+    const at=this.key+this.all;
+    if(this.scrolled!==at){this.scrolled=at;this.list.scroll_to_item(0);}
+  }
+  // render() may call this, but notifying during render throws.
+  load(cx,{manual=false,more=false,fromRender=false}={}) {
+    const at=location(), next=key(), switched=next!==this.key;
+    if(switched) {
+      this.enter(next);
+      if(this.s)this.rewind();
     }
     const token={}; this.token=token;
-    this.loading=true; this.error=null; this.version=revision();this.branchEvent=globalThis[Symbol.for("herdr-git-workspace-files.last-switch")];
-    if(!this.rows.length)this.loadingHint=delayedHint(cx,()=>this.token===token && this.loading);
+    this.loading=true; this.manual=manual; this.loadingMore||=more;
+    if(manual)this.error=null;
+    this.version=revision();this.branchEvent=globalThis[Symbol.for("herdr-git-workspace-files.last-switch")];
+    if(manual||!this.rows.length)this.loadingHint=delayedHint(cx,()=>this.token===token && this.loading);
     const all=this.all,n=this.limit;
     cx.spawn(async cx=>{
+      let wait=20000;
       try {
         const repo=await findRepo(at);
         const s=await status(repo);
         if(token!==this.token) return;
         const rows=await history(repo,s,all,n+1);
-        if(token!==this.token || next!==key()) return;
+        if(token!==this.token) return;
+        if(next!==key()) {wait=0;return;}
         this.repo=repo; this.s=s; this.more=rows.length>n; this.rows=rows.slice(0,n);
         this.graphs=lanes(this.rows);
         this.span=this.graphs.reduce((w,g)=>Math.max(w,g.width),1);
         this.cache.set(all,{rows:this.rows,graphs:this.graphs,span:this.span,more:this.more,limit:n});
+        this.error=null;this.stale=false;
+        this.rewind();
       } catch(e) {
         if(token===this.token) {
-          this.error=/not a git repository/i.test(String(e))?"Open a Git repository to view its history.":String(e);
-          this.s=null; this.rows=[];
+          const missing=/not a git repository/i.test(String(e));
+          this.error=missing?"Open a Git repository to view its history.":String(e);
+          // Keep readable history after a passing failure, but lock Pull and Push.
+          if(missing) {this.snapshots.delete(next);Object.assign(this,blank());}
+          else this.matchScope();
+          this.stale=!!this.s;
         }
       } finally {
-        if(token===this.token) { this.loading=false; this.next=Date.now()+20000; cx.notify(); }
+        if(token===this.token) { this.loading=this.manual=this.loadingMore=false; this.next=Date.now()+wait; cx.notify(); }
       }
     });
-    cx.notify();
+    if(!fromRender && (switched||manual||more)) cx.notify();
   }
 
   open(mode,extra={}) {
-    if(this.key!==key() || !this.s) return;
+    if(this.key!==key() || !this.s || (this.stale && mode!=="detail")) return;
     const [width,height]=mode==="detail"?[1060,680]:[490,265];
     openOverlay({mod:"herdr-git-workspace-git",kind:"dialog",width,height,props:{mode,repo:this.repo,head:{
       branch:this.s.branch,oid:this.s.oid,upstream:this.s.upstream},...extra}});
@@ -102,45 +139,57 @@ export default class Git extends View {
   }
   render(cx) {
     if(this.dialog) return this.dialog.render(cx);
-    if(!checking() && this.key!==key() && shown(layout())) this.load(cx);
+    if(!checking() && this.key!==key() && shown(layout())) this.load(cx,{fromRender:true});
     const t=theme(),s=this.s,repo=this.repo, small=this.width<455;
-    const showProgress=this.loading && !this.rows.length && this.loadingHint?.();
+    const ready=this.rows.length>0;
+    const showProgress=this.loading && !s && this.loadingHint?.();
+    const spin=this.loading && (this.manual||!s) && this.loadingHint?.();
     const scope=(id,text,all)=>button(id,text,null,cx=>{
-      if(this.all!==all) {this.all=all; Object.assign(this,this.cache.get(all)??{limit:60});this.load(cx);}
+      if(this.all===all)return;
+      const saved=this.cache.get(all);
+      this.all=all;this.loadingMore=false;Object.assign(this,saved??{limit:60});
+      if(saved)this.rewind();
+      this.load(cx);cx.notify();
     },{selected:this.all===all,h:24});
     const sync=(push)=>{
       const count=(push?s.ahead:s.behind), name=push?"Push":"Pull";
       return button(name,(small?"":name)+(count?(small?"":" ")+count:""),push?"up":"down",
-        s.branch && s.oid?()=>this.open(name.toLowerCase()):null,
-        {hint:!s.branch?"Detached HEAD":!s.upstream?(push?"Publish branch":"Pull from a remote"):name+" · "+s.upstream});
+        s.branch && s.oid && !this.stale?()=>this.open(name.toLowerCase()):null,
+        {hint:this.stale?"Checking repository state…":!s.branch?"Detached HEAD":!s.upstream?(push?"Publish branch":"Pull from a remote"):name+" · "+s.upstream,h:24});
     };
     return v_flex().id("git-log").size_full().min_h(0).text_color(t.foreground).text_size(13).overflow_hidden()
-      .on_size_change(({width},cx)=>{if(width!==this.width){this.width=width;cx.notify();}})
-      .child(h_flex().flex_none().h(48).px(11).gap(4).items_center()
+      .on_size_change(({width},cx)=>{
+        const next=width/(settings().zoom||1);
+        if(Math.abs(next-this.width)>=0.5){this.width=next;cx.notify();}
+      })
+      .child(h_flex().flex_none().h(32).px(14).gap(4).items_center().text_size(12.5).font_medium()
         .when(!!s,el=>el
-          .child(h_flex().id("git-branch").flex_1().min_w(0).h(28).px(5).gap(6).items_center().rounded(6)
-            .cursor_pointer().hover(s=>s.bg(t.hover)).tooltip((repo.on||"Local")+" · "+repo.root+"\n"+(s.branch||"Detached HEAD"))
-            .on_click(()=>openOverlay({mod:"herdr-git-workspace-files",kind:"dialog",width:580,height:500,props:{branchPicker:{...repo,branch:s.branch}}}))
+          .child(h_flex().id("git-branch").flex_1().min_w(0).h(24).px(5).gap(6).items_center().rounded(6)
+            .tooltip((repo.on||"Local")+" · "+repo.root+"\n"+(s.branch||"Detached HEAD"))
+            .when(!this.stale,e=>e.cursor_pointer().hover(h=>h.bg(t.hover))
+              .on_click(()=>openOverlay({mod:"herdr-git-workspace-files",kind:"dialog",width:580,height:500,props:{branchPicker:{...repo,branch:s.branch}}})))
             .child(icon("git-branch").text_color(t.accent)).child(label(s.branch||"Detached HEAD",t.foreground,12.5).min_w(0).flex_initial())
             .child(icon("chevron-down",12).text_color(t.dim)))
           .child(sync(false)).child(sync(true)))
-        .when(!s,el=>el.child(div().flex_1().pl(5).font_medium().child("Git")))
-        .child(button("refresh","",showProgress&&!s?"spinner":"refresh",cx=>{if(!this.loading)this.load(cx);},{hint:"Refresh"})))
-      .child(line())
-      .when(!!s,el=>el.child(h_flex().flex_none().h(42).px(12).gap(4).items_center()
+        .when(!s,el=>el.child(div().flex_1().child("Git")))
+        .child(button("refresh","",spin?"spinner":"refresh",cx=>{if(!this.loading||!this.manual)this.load(cx,{manual:true});},{hint:"Refresh",h:24})))
+      // Keep the bars in place during a cold load so history doesn't shift in.
+      .when(!!s||!this.error,el=>el.child(h_flex().flex_none().h(42).px(12).gap(4).items_center()
         .when(!small,e=>e.child(div().font_medium().pr(8).child("History")))
         .child(h_flex().p(2).rounded(7).bg(t.chrome).items_center().child(scope("all","All branches",true)).child(scope("current","Current",false)))
-        .child(gap()).child(label(repo.root.split("/").pop(),t.dim,11.5).min_w(0).max_w(this.width*0.36))))
+        .child(gap()).when(!!s,e=>e.child(label(repo.root.split("/").pop(),t.dim,11.5).min_w(0).max_w(this.width*0.36))))
+        .child(line()))
       .when(!!this.error,el=>el.child(div().p(14).child(note(this.error,false))))
-      .when(!this.rows.length && !this.error && (showProgress || (!this.loading && !!s)),el=>el.child(div().p(16).text_color(t.muted).child(showProgress?"Loading history…":"No commits yet")))
-      .when(this.rows.length>0,el=>el.child(div().flex_1().min_h(0).px(6)
-        .child(v_flex().size_full().child(scroll("commits-"+this.key+this.all,[
+      .when(!ready && !this.error && (showProgress || !!s),el=>el.child(div().p(16).text_color(t.muted).child(showProgress?"Loading history…":"No commits yet")))
+      .child(div().id("commits-body").flex_1().min_h(0).px(6)
+        .child(v_flex().size_full().child(scroll("commits",[
           ...this.rows.map((item,i)=>this.row(item,i,t)),
-          ...(this.more?[button("more",this.loading?"Loading…":"Load more",null,this.loading?null:cx=>{this.limit+=60;this.load(cx);},{h:36})]:[])
-        ])))))
-      .when(!!s,el=>el.child(line()).child(h_flex().flex_none().h(30).gap(6).px(12).items_center()
-        .child(icon(repo.on?"server":"monitor",12).text_color(t.dim))
-        .child(label(repo.on||"Local",t.muted,11.5).flex_1().min_w(0))
-        .child(label(s.upstream||"No upstream",t.dim,11).max_w(this.width*0.54))));
+          ...(this.more?[button("more",this.loadingMore?"Loading…":"Load more",null,this.loadingMore?null:cx=>{this.limit+=60;this.load(cx,{more:true});},{h:36})]:[])
+        ],this.list))))
+      .when(!!s||!this.error,el=>el.child(h_flex().flex_none().h(32).gap(6).px(12).items_center().border_t(1).border_color(t.border)
+        .when(!!s,e=>e
+          .child(icon(repo.on?"server":"monitor",12).text_color(t.dim))
+          .child(label(repo.on||"Local",t.muted,11.5).flex_1().min_w(0))
+          .child(label(s.upstream||"No upstream",t.dim,11).max_w(this.width*0.54)))));
   }
 }

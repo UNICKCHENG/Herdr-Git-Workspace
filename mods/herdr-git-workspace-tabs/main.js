@@ -119,7 +119,6 @@ export default class Tabs extends View {
   choosePanel(space, value, cx) {
     if (space) this.savePanel(space.id, value);
     this.showPanel(value, cx);
-    cx.notify();
   }
 
   syncSidebar(sidebar) {

@@ -1,6 +1,6 @@
 import { div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar } from "gpui-base";
-import { theme, closeOverlay, props } from "herdr";
+import { theme, closeOverlay, props, layout } from "herdr";
 
 export function icon(name,size=14) {
   const folder=["expand","restore"].includes(name)?"herdr-git-workspace-forge":
@@ -11,6 +11,19 @@ export const label = (text,color,size=12) => div().text_size(size).text_color(co
 export const gap = () => div().flex_1().min_w(0);
 export const close = () => closeOverlay(props().overlay);
 export const line = () => div().flex_none().h(1).bg(theme().border);
+// Start at the panel's real width so the first frame doesn't reflow.
+export function panelWidth(fallback=368) {
+  const find=n=>n?.id==="panel"?n:n?.children?.map(find).find(Boolean);
+  try {
+    const px=Number(find(layout())?.size?.px);
+    return px>0?px:fallback;
+  } catch { return fallback; } // No layout is shown yet.
+}
+// Maps keep insertion order, so the first key is the least recently saved.
+export function keepRecent(map,key,value,max=8) {
+  map.delete(key);map.set(key,value);
+  while(map.size>max)map.delete(map.keys().next().value);
+}
 // Start I/O immediately. Only expose a progress hint if that request is still pending.
 export function delayedHint(cx, pending) {
   let visible = false;
@@ -30,7 +43,7 @@ export function button(id,name,glyph,fn,opts={}) {
     .when(!!opts.selected,el=>el.bg(t.selected))
     .text_color(!active?t.dim:opts.fill?t.solid_foreground:opts.selected?t.foreground:t.muted)
     .when(active,el=>el.cursor_pointer().hover(s=>opts.fill?s.opacity(0.85):s.bg(t.hover).text_color(t.foreground)).on_click((_e,cx)=>fn(cx)))
-    .when(!!glyph,el=>el.child(icon(glyph)))
+    .when(!!glyph,el=>el.child(glyph==="spinner"?icon(glyph).spin(850):icon(glyph)))
     .when(!!name,el=>el.child(name));
 }
 export const scroll = (id,children,handle) => div().relative().flex_1().min_h(0)

@@ -1,4 +1,4 @@
-import {div} from "gpui-kit";
+import {View,div} from "gpui-kit";
 import {v_flex,h_flex,Input,InputState,ScrollHandle,Scrollbar} from "gpui-base";
 import {theme,notify,settings,checking} from "herdr";
 import {git} from "./git.js";
@@ -62,17 +62,50 @@ function thumb(view, content, offset) {
   return {start:2+Math.round((view-4-size)*fraction),size:Math.round(size)};
 }
 
+// Repaint only the thumb while scrolling, never the diff or file list around it.
+// Created on first use because Git parsing also loads this file without a UI.
+let Thumb;
+const thumbView=()=>Thumb??=class extends View {
+  init(mark) { this.mark=mark||{}; }
+  update(mark) { this.mark=mark||{}; }
+  render() {
+    const {vertical,start=0,size=0,wide,shown}=this.mark;
+    return div().size_full().relative().child(div().id("thumb").absolute().rounded(4).bg(theme().muted)
+      .when(!!vertical,e=>e.right(2).top(start).h(size).w(wide?5:3).transition("width",100))
+      .when(!vertical,e=>e.bottom(2).left(start).w(size).h(wide?5:3).transition("height",100))
+      .opacity(!shown?0:wide?0.78:0.5).transition("opacity",140));
+  }
+};
+
 class ReviewScroll {
-  constructor() {
+  // A windowed area mounts only nearby rows, so its parent must follow the offset.
+  constructor(cx,windowed=false) {
     this.handle=ScrollHandle.new();
+    this.windowed=windowed;
+    if(cx?.new) {
+      this.thumbs={y:cx.new(thumbView(),{vertical:true})};
+      if(windowed)this.thumbs.x=cx.new(thumbView(),{vertical:false});
+      this.marks={};
+    }
+  }
+  paint(axis,mark) {
+    const view=this.thumbs?.[axis];
+    if(!view)return;
+    // Keep the last geometry while fading out.
+    const old=this.marks[axis], wide=this.edge===axis || this.dragging===axis;
+    const next={...old,...mark,vertical:axis==="y",shown:!!mark,wide:mark?wide:!!old?.wide};
+    if(old ? ["start","size","wide","shown"].every(k=>old[k]===next[k]) : !mark)return;
+    this.marks[axis]=next;
+    view.set_props(next);
   }
   reset() {
     this.handle.scroll_to_item(0);
     this.vertical=this.horizontal=null;
     this.edge=this.dragging=null;
     this.until=0;
-    this.last=null;
+    this.last=this.rows=null;
     this.atStart=true;
+    this.paint("y",null);this.paint("x",null);
   }
   track(cx,interacted=true) {
     if(interacted)this.until=Date.now()+650;
@@ -86,12 +119,15 @@ class ReviewScroll {
       const visible=this.edge || this.dragging || Date.now()<this.until;
       const vertical=visible?thumb(height,content.height,y):null;
       const horizontal=visible?thumb(width,content.width,x):null;
-      const key=JSON.stringify([vertical,horizontal,this.edge,Math.floor(y/220),height]);
-      if(key!==this.last) {
-        this.last=key;
-        this.vertical=vertical;
-        this.horizontal=horizontal;
-        cx.notify();
+      this.vertical=vertical;
+      this.horizontal=horizontal;
+      const rows=Math.floor(y/220)+":"+height;
+      if(this.thumbs) {
+        this.paint("y",vertical);this.paint("x",horizontal);
+        if(this.windowed && rows!==this.rows){this.rows=rows;cx.notify();}
+      } else {
+        const key=JSON.stringify([vertical,horizontal,this.edge,rows]);
+        if(key!==this.last){this.last=key;cx.notify();}
       }
       const remaining=this.until-Date.now();
       if(this.dragging || remaining>0) {
@@ -108,7 +144,8 @@ class ReviewScroll {
       .on_hover((over,cx)=>{this.edge=over?axis:null;this.track(cx);})
       .on_mouse_down("left",(_e,cx)=>{this.dragging=axis;this.track(cx);})
       .on_window_mouse_up("left",(_e,cx)=>{if(this.dragging===axis){this.dragging=null;this.track(cx);}})
-      .when(!!mark,e=>e.child(div().absolute().rounded(4).bg(t.muted).opacity(wide?0.78:0.5)
+      .when(!!this.thumbs?.[axis],e=>e.child(div().absolute().inset_0().child(this.thumbs[axis])))
+      .when(!this.thumbs && !!mark,e=>e.child(div().absolute().rounded(4).bg(t.muted).opacity(wide?0.78:0.5)
         .when(vertical,b=>b.right(2).top(mark.start).w(wide?5:3).h(mark.size))
         .when(!vertical,b=>b.bottom(2).left(mark.start).h(wide?5:3).w(mark.size))))
       .child(div().size_full().opacity(0).child((vertical?Scrollbar.vertical(id):Scrollbar.horizontal(id))
@@ -127,8 +164,8 @@ class ReviewScroll {
 
 const ROW_HEIGHT=22;
 export class PatchPane {
-  constructor(area=new ReviewScroll()) {
-    this.area=area;
+  constructor(area,cx) {
+    this.area=area??new ReviewScroll(cx,true);
   }
   // One native viewport owns both axes. Keep the full patch extent even when
   // only a window of lines is mounted, including during a long scrollbar drag.
@@ -154,6 +191,8 @@ export class PatchPane {
       .child(div().flex_1().min_w(0).truncate().child(content||" "));
   }
   patch(t) {
+    // Show the previous file until this one is ready or its progress hint is due.
+    if(this.hold && !this.diff && !this.error && !this.diffHint?.())return this.hold.patch(t);
     const f=this.file, d=this.diff;
     if(this.error)return div().p(15).child(note(this.error));
     if(!f && this.loading && !this.filesHint?.())return div();
@@ -172,10 +211,10 @@ export class PatchPane {
 }
 export class Review extends PatchPane {
   constructor(p,cx) {
-    super();
+    super(undefined,cx);
     this.repo=p.repo;this.item=p.item;this.files=[];this.cache=new Map();
-    this.fileList=new ReviewScroll();
-    this.messageArea=new ReviewScroll();
+    this.fileList=new ReviewScroll(cx);
+    this.messageArea=new ReviewScroll(cx);
     this.loading=true;this.focus=cx.focus_handle();
     this.filter=InputState.new({placeholder:"Filter files"});
     this.filter.on("change",(_,cx)=>{
