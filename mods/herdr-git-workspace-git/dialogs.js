@@ -54,6 +54,9 @@ export class Dialog {
     }
     if(!p.inline)this.load(cx);else this.loading=false;
   }
+  // The panel moved to another folder or branch. Git work already started may
+  // finish, but it must not touch the form that replaced this one.
+  dispose() {this.closed=true;this.check=this.agent=null;}
   load(cx) {
     this.loading=true; this.error="";
     cx.spawn(async cx=>{
@@ -112,7 +115,7 @@ export class Dialog {
   }
 
   run(action,cx,file) {
-    if(this.loading||this.busy||!this.s)return;
+    if(this.closed||this.loading||this.busy||!this.s||this.p.inline?.stale)return;
     const s=this.s,r=this.repo;
     this.error="";this.busy=action;this.menu=null;
     if(action==="Generate")this.phase="Reading staged changes…";
@@ -121,7 +124,11 @@ export class Dialog {
       try {
         if(action==="Stage"||action==="Unstage") {
           await stage(r,s,action==="Unstage",Array.isArray(file)?file:file?.path);
-          changed();this.s=await status(r);this.p.inline?.update(this.s,cx);
+          changed();
+          if(this.closed){this.p.inline.due=0;return;}
+          const next=await status(r);
+          if(this.closed)return;
+          if(this.p.inline)this.p.inline.update(next,cx);else this.s=next;
         } else if(action==="Generate") {
           const before=this.message.value(),model=this.model.value().trim(),a=this.agent,on=this.on;
           await guard(r,s,true);
@@ -133,23 +140,28 @@ export class Dialog {
           const text=await generate(on,a,model,diff,this.style,hints);
           this.phase="Checking staged changes…";cx.notify();
           await guard(r,s,true);
+          if(this.closed){this.p.lateDraft?.(before,text);return;}
           if(before!==this.message.value()) throw new Error("Your edits were kept. Generate again to replace them.");
           this.message.set_value(text);
           this.message.set_selected_range({start:0,end:0});
           this.expanded=true;
           this.message.focus();
         } else {
-          if(action==="Commit") await commit(r,s,this.message.value());
+          const message=this.message?.value();
+          if(action==="Commit") await commit(r,s,message);
           else await sync(r,s,this.dest,action==="Push");
           changed();
           notify({title:action+" complete",body:title(r)+" · "+(s.branch||"Detached HEAD"),level:"success"});
-          if(this.p.inline) {
+          if(this.closed) {
+            this.p.lateDraft?.(message,"");
+            this.p.inline.due=0;
+          } else if(this.p.inline) {
             this.message.set_value("");
             this.p.inline.refresh(cx);
           } else close();
         }
       } catch(e) {this.error=String(e);}
-      finally {this.phase="";this.busy="";cx.notify();}
+      finally {this.phase="";this.busy="";if(!this.closed)cx.notify();}
     });
   }
 
@@ -335,7 +347,7 @@ export class Dialog {
 
   compose() {
     const t=theme(),s=this.s,conflicts=!!s?.conflicts.length;
-    const ready=!!s?.staged.length&&!this.busy&&!this.loading&&!conflicts;
+    const ready=!!s?.staged.length&&!this.busy&&!this.loading&&!this.p.inline?.stale&&!conflicts;
     const {width=600,height=640}=this.p.inline||{};
     const generating=this.busy==="Generate", expanded=!!this.expanded;
     const editorHeight=expanded?Math.max(86,Math.min(244,Math.round(height*0.33),height-342)):64;

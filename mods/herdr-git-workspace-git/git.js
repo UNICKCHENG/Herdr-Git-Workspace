@@ -8,9 +8,11 @@ export function location() {
 }
 
 const flags = ["--literal-pathspecs", "--no-pager", "-c", "color.ui=false", "-c", "credential.interactive=false"];
+// Reads leave .git untouched, so they can't wake the folder watch that started them.
+const readFlags = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 export async function git(repo, args, write = false, accept = []) {
   const opts = {cwd: repo.root, on: repo.on, timeout: write ? 120000 : 30000};
-  const result = await exec("git", [...flags, ...write ? [] : ["--no-optional-locks"], ...args], opts);
+  const result = await exec("git", [...flags, ...write ? [] : readFlags, ...args], opts);
   if (result.code !== 0 && !accept.includes(result.code)) {
     const reason = (result.stderr || result.stdout || "Git command failed").trim()
       .replace(/(https?:\/\/)[^/\s@]+@/g, "$1").slice(0, 1200);

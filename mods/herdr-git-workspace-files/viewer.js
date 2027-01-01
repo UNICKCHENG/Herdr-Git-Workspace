@@ -1,6 +1,6 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState, TextView, Popover } from "gpui-base";
-import { readTextFile, writeTextFile, theme, settings, window } from "herdr";
+import { readTextFile, writeTextFile, theme, settings, window, layout } from "herdr";
 import { canOpen, desktop, desktopProfile, documentType } from "./desktop.js";
 import { applications } from "./applications.js";
 import { confirmPreview, folderOf, follow, isPicture, previewFile } from "./resources.js";
@@ -13,9 +13,18 @@ const glyph = (name, size = 15) => svg("mods/herdr-git-workspace-files/" + name 
 const spacer = () => div().flex_1().min_w(0);
 const wrapKey = "files.softWrap";
 
+function findPanelWidth(node) {
+  if (node?.id === "panel") return node.size?.px;
+  for (const child of node?.children ?? []) {
+    const found = findPanelWidth(child);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 function action(id, hint, icon, click, { label, primary, selected, danger } = {}) {
   const t = theme();
-  return h_flex().id("file-" + id).h(26).px(label ? 9 : 6).gap(5).flex_none().rounded(6)
+  return h_flex().id("file-" + id).h(24).px(label ? 9 : 6).gap(5).flex_none().rounded(6)
     .items_center().justify_center().text_size(12).font_medium().tooltip(hint).accessibility_label(hint)
     .text_color(!click ? t.dim : primary ? t.solid_foreground : danger ? t.ansi1 : selected ? t.accent : t.muted)
     .when(primary && !!click, e => e.bg(t.solid))
@@ -27,12 +36,16 @@ function action(id, hint, icon, click, { label, primary, selected, danger } = {}
 }
 
 export class FileView {
-  constructor(path, on, back, scroll, detached = false) {
+  constructor(path, on, back, scroll, detached = false, width) {
     this.path = path;
     this.on = on;
     this.back = back;
     this.scroll = scroll;
     this.detached = detached;
+    const initial = typeof width === "number" && width > 0 ? width
+      : detached ? 680
+      : typeof layout === "function" ? findPanelWidth(layout()) : undefined;
+    this.width = initial > 0 ? initial : 368;
     this.name = path.split(/[\\/]/).pop();
     this.ext = this.name.includes(".") ? this.name.split(".").pop().toLowerCase() : "";
     this.type = documentType(this.ext);
@@ -226,7 +239,8 @@ export class FileView {
     const label = apps?.name || "Default app";
     const hint = apps?.name ? "Open with " + label + " (default)" : "Open in default app";
     const primary = !compact && !this.tools.preview;
-    const main = h_flex().id("file-open").h(28).px(compact ? 6 : 10).gap(6).items_center().rounded(6)
+    const height = compact ? 24 : 28;
+    const main = h_flex().id("file-open").h(height).px(compact ? 6 : 10).gap(6).items_center().rounded(6)
       .cursor_pointer().tooltip(hint).accessibility_label(hint).hover(s => s.bg(primary ? t.hover : t.selected).text_color(t.foreground))
       .active(s => s.opacity(0.65)).on_click((_, cx) => this.launch("open", cx))
       .child(glyph("external-link", 14))
@@ -237,7 +251,7 @@ export class FileView {
       .when(primary, e => e.bg(t.solid)).when(!primary, e => e.bg(t.raised)).child(main);
     if (!apps || (!apps.choices.length && !apps.chooser)) return split;
     const choices = [{ name: apps.name ? label + " (default)" : label, default: true }, ...apps.choices];
-    const trigger = h_flex().id("file-open-menu").h(28).w(23).items_center().justify_center().rounded(6)
+    const trigger = h_flex().id("file-open-menu").h(height).w(23).items_center().justify_center().rounded(6)
       .cursor_pointer().accessibility_label("Open with").tooltip("Open with…")
       .hover(s => s.bg(t.hover).text_color(t.foreground)).child(glyph("chevron-down", 12));
     const menu = v_flex().w(226).p(5).rounded(9).bg(t.popover).border_1().border_color(t.border).shadow_lg()
@@ -268,9 +282,9 @@ export class FileView {
 
   header(t) {
     const preview = this.tools?.preview;
-    return h_flex().h(36).px(7).gap(2).flex_none().items_center()
+    return h_flex().h(32).px(14).gap(4).flex_none().items_center().text_size(12.5)
       .child(action("back", this.detached ? "Close preview" : "Back to files", "arrow-left", this.saving ? null : cx => this.exit(cx)))
-      .child(div().id("file-name").min_w(0).truncate().font_medium().text_size(13)
+      .child(div().id("file-name").min_w(0).truncate().font_medium().text_size(12.5)
         .tooltip(this.path + " · Click to copy path").cursor_pointer()
         .on_click((_, cx) => {
           cx.write_to_clipboard(this.path);
@@ -333,16 +347,20 @@ export class FileView {
       .when(!!this.mediaError, el => el.child(action("retry", "Retry preview", null,
         cx => { this.refreshMedia(cx); cx.notify(); }, { label: "Retry" })));
     const scale = n => cx => { this.scale = n; cx.notify(); };
-    const w = Math.max(1, (this.canvas?.w || 1) * this.scale);
-    const h = Math.max(1, (this.canvas?.h || 1) * this.scale);
+    const hasCanvas = this.canvas?.w > 0 && this.canvas?.h > 0;
+    const content = hasCanvas
+      ? div().w(Math.max(1, this.canvas.w * this.scale)).h(Math.max(1, this.canvas.h * this.scale)).flex_none()
+      : div().size_full();
     return v_flex().flex_1().min_h(0).min_w(0).gap(6).px(10).py(8)
       .child(div().id("picture-frame").flex_1().min_h(0).min_w(0).relative().rounded(8)
         .bg(this.contrast ? t.foreground : t.raised).overflow_hidden().on_size_change(({width, height}, cx) => {
-          const z = settings().zoom || 1, w = Math.floor(width / z), h = Math.floor(height / z);
-          if (w !== this.canvas?.w || h !== this.canvas?.h) { this.canvas = { w, h }; cx.notify(); }
+          const z = settings().zoom || 1, lw = width / z, lh = height / z, w = Math.floor(lw), h = Math.floor(lh);
+          if (!(w > 0 && h > 0)) return;
+          if (this.canvas && Math.abs(lw - this.canvas.lw) < 1 && Math.abs(lh - this.canvas.lh) < 1) return;
+          if (w !== this.canvas?.w || h !== this.canvas?.h) { this.canvas = { w, h, lw, lh }; cx.notify(); }
         })
-        .child(div().id("picture-scroll-" + this.scale).absolute().inset_0().overflow_scroll()
-          .child(div().w(w).h(h).flex_none().child(image(this.asset).size_full()))))
+        .child(div().id("picture-scroll").absolute().inset_0().overflow_scroll()
+          .child(content.child(image(this.asset).size_full()))))
       .child(h_flex().h(28).flex_none().items_center().gap(3).text_color(t.muted).text_size(11.5)
         .child(div().pl(5).child(this.ext.toUpperCase()))
         .child(action("contrast", "Toggle image background", null,
@@ -387,10 +405,11 @@ export class FileView {
   }
 
   render(t) {
+    const reserveToolbar = this.base === undefined && !this.unavailable && !this.type;
     return v_flex().id("file-document-view").flex_1().min_h(0).min_w(0).overflow_hidden()
       .on_size_change(({width}, cx) => {
         const next = width / (settings().zoom || 1);
-        if (next !== this.width) { this.width = next; cx.notify(); }
+        if (Math.abs(next - (this.width ?? 0)) >= 0.5) { this.width = next; cx.notify(); }
       })
       .on_key_down((e, cx) => {
         if (e.keystroke === "cmd-s" || e.keystroke === "ctrl-s") {
@@ -403,6 +422,7 @@ export class FileView {
       })
       .child(this.header(t))
       .when(this.base !== undefined, e => e.child(this.toolbar(t)))
+      .when(reserveToolbar, e => e.child(h_flex().h(38).px(7).pb(5).gap(3).items_center().flex_none().border_b(1).border_color(t.border)))
       .when(!!this.error, e => e.child(div().flex_none().px(10).py(6).text_size(12).text_color(t.blocked).child(this.error)))
       .when(!!this.confirm, e => e.child(v_flex().flex_none().gap(5).p(9).bg(t.raised)
         .child(div().font_medium().child("Save changes before leaving?"))

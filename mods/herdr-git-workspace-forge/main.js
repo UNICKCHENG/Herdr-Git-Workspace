@@ -16,12 +16,19 @@ const relative=ms=>{
   return !Number.isFinite(s)?"":s<60?"now":s<3600?Math.floor(s/60)+"m":s<86400?Math.floor(s/3600)+"h":s<604800?Math.floor(s/86400)+"d":s<31536000?Math.floor(s/604800)+"w":Math.floor(s/31536000)+"y";
 };
 const shown=(n,k)=>n?.id==="panel"?!n.hidden&&n.children?.[0]?.active===k:n?.children?.some(c=>shown(c,k));
+const findNode=(n,id)=>!n?null:n.id===id?n:n.children?.reduce((hit,c)=>hit||findNode(c,id),null)||null;
+const panelWidth=(fallback=368)=>{
+  try{
+    const px=findNode(layout(),"panel")?.size?.px;
+    return typeof px==="number"&&Number.isFinite(px)&&px>0?px:fallback;
+  }catch{return fallback;}
+};
 const listCache=globalThis[Symbol.for("herdr-git-workspace-forge.lists")]??=new Map();
 const descriptions=globalThis[Symbol.for("herdr-git-workspace-forge.body.v1")]??=new Map();
 const scans=globalThis[Symbol.for("herdr-git-workspace-forge.scans")]??=new Map();
-const btn=(id,icon,name,hint,fn,on=false)=>{
+const btn=(id,icon,name,hint,fn,on=false,h=27)=>{
   const t=theme();
-  return h_flex().id(id).h(27).px(name?8:6).gap(6).items_center().flex_none().rounded(6)
+  return h_flex().id(id).h(h).px(name?8:6).gap(6).items_center().flex_none().rounded(6)
     .accessibility_label(hint).cursor_pointer().text_size(12)
     .when(on,e=>e.bg(t.selected)).text_color(on?t.foreground:t.muted).hover(s=>s.bg(t.hover).text_color(t.foreground))
     .on_click((_e,cx)=>fn(cx)).when(!!icon,e=>e.child(glyph(icon))).when(!!name,e=>e.child(name));
@@ -51,12 +58,17 @@ export function filterRows(rows,f,search,order) {
 // Independent retained thumb: scrolling changes this tiny view, not the Markdown
 // document or every list row. The native scrollbar handles dragging invisibly.
 class Thumb extends View {
-  init(){this.data={};}
-  update(data){this.data=data;}
+  init(){this.data={};this.lastY=2;this.lastH=0;}
+  update(data){
+    this.data=data||{};
+    if(this.data.h){this.lastY=this.data.y;this.lastH=this.data.h;}
+  }
   render(){
-    const {y,h,hover}=this.data;
-    return div().size_full().relative().when(!!h,e=>e.child(div().absolute().right(2).top(y)
-      .w(hover?5:3).h(h).rounded(3).bg(theme().muted).opacity(hover?0.75:0.48)));
+    const {h,hover}=this.data,visible=!!h;
+    return div().size_full().relative().child(div().id("thumb").absolute().right(2).top(this.lastY)
+      .w(hover?5:3).h(this.lastH).rounded(3).bg(theme().muted)
+      .opacity(visible?(hover?0.75:0.48):0)
+      .transition("width",100).transition("opacity",140));
   }
 }
 function scrollMark(handle,hover) {
@@ -83,9 +95,10 @@ export default class Forge extends View {
     this.kind=p.kind||"prs";this.pr=this.kind==="prs";
     this.state="open";this.grouped=localStorage.getItem(this.kind+".view")!=="list";
     this.order=localStorage.getItem(this.kind+".sort")||"updated";
-    this.width=380;this.collapsed=new Set();this.filters={};this.pages=new Map();this.next=0;
+    this.width=panelWidth();this.collapsed=new Set();this.filters={};this.pages=new Map();this.next=0;
+    this.showLoading=false;
     this.input=InputState.new({placeholder:"Search title, #number, author…"});
-    this.input.on("change",(_,cx)=>{this.collapsed.clear();this.resetScroll();cx.notify();});
+    this.input.on("change",(_,cx)=>{if(this.silentInput)return;this.collapsed.clear();this.resetScroll();cx.notify();});
     if(checking())return;
     this.tick(cx);
     cx.timer.every(400,cx=>this.tick(cx));
@@ -110,23 +123,62 @@ export default class Forge extends View {
     const key=JSON.stringify(location());
     if(key!==this.key||!this.busy&&Date.now()>this.next&&win()?.active!==false)this.refresh(cx);
   }
-  refresh(cx,force=false,more=false) {
+  switchLocation(cx) {
     const at=location(),key=JSON.stringify(at),kind=this.kind,state=this.state;
     const cacheKey=JSON.stringify([key,kind,state]),saved=listCache.get(cacheKey);
+    this.key=key;this.at=at;this.resetScroll();this.filters={};
+    if(this.input.value()){
+      this.silentInput=true;
+      try{this.input.set_value("");}finally{this.silentInput=false;}
+    }
+    this.collapsed.clear();this.info=saved?.info||null;
+    this.pages=new Map(saved?.pages||[]);
+    this.derived=null;this.error="";
+    this.ticket={};
+    this.loadingTimer?.cancel();this.loadingTimer=null;this.showLoading=false;
+    this.deferred?.cancel();this.deferred=null;
+    if(saved&&Date.now()-saved.time<60000){
+      this.next=saved.time+60000;this.busy=false;
+      return;
+    }
+    this.busy=true;this.next=Date.now()+90000;
+    const ticket=this.ticket;
+    this.deferred=cx.timer.after(0,cx=>{
+      this.deferred=null;
+      if(this.ticket!==ticket)return;
+      this.refresh(cx,false,false,true);
+    });
+  }
+  refresh(cx,force=false,more=false,quiet=false) {
+    const at=location(),key=JSON.stringify(at),kind=this.kind,state=this.state;
+    const cacheKey=JSON.stringify([key,kind,state]),saved=listCache.get(cacheKey);
+    this.deferred?.cancel();this.deferred=null;
     if(this.key!==key) {
-      this.key=key;this.at=at;this.resetScroll();this.filters={};this.input.set_value("");this.collapsed.clear();this.info=null;
+      this.key=key;this.at=at;this.resetScroll();this.filters={};
+      if(this.input.value()){
+        this.silentInput=true;
+        try{this.input.set_value("");}finally{this.silentInput=false;}
+      }
+      this.collapsed.clear();this.info=null;
     }
     const ticket=this.ticket={},active=()=>this.ticket===ticket;
+    this.loadingTimer?.cancel();this.loadingTimer=null;this.showLoading=false;
     if(!more) {
       this.pages=new Map(saved?.pages||[]);
       this.derived=null;
       this.info=saved?.info||this.info;
       if(force)resetHosts();
       if(!force&&saved&&Date.now()-saved.time<60000){
-        this.next=saved.time+60000;this.busy=false;this.error="";cx.notify();return;
+        this.next=saved.time+60000;this.busy=false;this.error="";
+        if(!quiet)cx.notify();
+        return;
       }
     }
     this.error="";this.busy=true;this.next=Date.now()+90000;
+    this.loadingTimer=cx.timer.after(150,cx=>{
+      if(!active()||!this.busy)return;
+      this.loadingTimer=null;this.showLoading=true;cx.notify();
+    });
     cx.spawn(async cx=>{
       let repaint,valid,scanned=false;
       const started=new Set(),pending=new Map();
@@ -170,11 +222,14 @@ export default class Forge extends View {
         }
         if(!active())return;
         if(scans.size>15)scans.delete(scans.keys().next().value);
+        const prevInfo=this.info;
         this.info=info;
         valid=new Set(info.projects.map(p=>p.key));
-        for(const k of this.pages.keys())if(!valid.has(k))this.pages.delete(k);
-        this.derived=null;
-        cx.notify();
+        let pruned=false;
+        for(const k of this.pages.keys())if(!valid.has(k)){this.pages.delete(k);pruned=true;}
+        if(pruned)this.derived=null;
+        const infoChanged=prevInfo?.count!==info.count||prevInfo?.projects?.length!==info.projects.length;
+        if(this.showLoading||pruned||(this.pages.size>0&&infoChanged))cx.notify();
         await Promise.all([started.size?early:null,load(info.projects)]);
         if(active()) {
           flush();
@@ -184,10 +239,13 @@ export default class Forge extends View {
       }catch(e){if(active())this.error="Couldn’t scan this folder. Check the connection and retry.";}
       finally{
         repaint?.cancel();
-        if(active()){flush();this.busy=false;this.next=Date.now()+90000;cx.notify();}
+        if(active()){
+          this.loadingTimer?.cancel();this.loadingTimer=null;this.showLoading=false;
+          flush();this.busy=false;this.next=Date.now()+90000;cx.notify();
+        }
       }
     });
-    cx.notify();
+    if(!quiet)cx.notify();
   }
 
   rows(){return [...this.pages.values()].flatMap(p=>p.rows||[]);}
@@ -366,7 +424,14 @@ export default class Forge extends View {
     if(saved)this.body=saved.body;
     if(!force&&saved&&Date.now()-saved.time<180000)return;
     if(this.bodyLoading)return;
-    this.bodyLoading=true;this.bodyError="";
+    this.bodyLoading=true;this.showBodyLoading=false;this.bodyError="";
+    this.bodyHint?.cancel();
+    const hint=this.bodyHint=this.body===undefined&&cx.sleep?cx.spawn(async cx=>{
+      await cx.sleep(150);
+      if(this.bodyHint===hint&&this.bodyLoading&&this.body===undefined){
+        this.showBodyLoading=true;cx.notify();
+      }
+    }):null;
     cx.spawn(async cx=>{
       try {
         const source=await description(v,this.kind,this.on);
@@ -377,7 +442,10 @@ export default class Forge extends View {
         if(descriptions.size>48)descriptions.delete(descriptions.keys().next().value);
       } catch {
         this.bodyError=this.body!==undefined?"Couldn’t refresh · showing saved description":"Description unavailable · check connection and access";
-      } finally {this.bodyLoading=false;cx.notify();}
+      } finally {
+        if(this.bodyHint===hint){hint?.cancel();this.bodyHint=null;}
+        this.showBodyLoading=false;this.bodyLoading=false;cx.notify();
+      }
     });
   }
   moveToPane(cx) {
@@ -427,13 +495,13 @@ export default class Forge extends View {
       .when(!!this.bodyError,e=>e.child(h_flex().gap(6).items_center()
         .child(txt(this.bodyError,t.ansi3).flex_1().min_w(0))
         .child(btn("retry","refresh","Retry","Retry",refresh,true))))
-      .when(this.bodyLoading&&this.body===undefined,e=>e.child(v_flex().gap(13).pt(6)
+      .when(this.bodyLoading&&this.showBodyLoading&&this.body===undefined,e=>e.child(v_flex().gap(13).pt(6)
         .children([0,1,2,3].map(i=>div().h(10).rounded(5).bg(t.raised).when(i===3,a=>a.w_2_3())))))
       .when(this.body!==undefined,e=>e.child(this.body?TextView.markdown("text-"+v.uid,this.body).raw_html(false).selectable(true).scrollable(false)
         .on_link_click((url,cx)=>{if(/^https?:\/\//i.test(url))cx.open_url(url);else if(/^\/[^/\\]/.test(url))cx.open_url("https://"+v.host+url);})
         :txt("No description provided.",t.dim,13)));
     const card=v_flex().id("request-detail").size_full().min_w(0).min_h(0).overflow_hidden()
-      .on_size_change(({width},cx)=>{const w=width/(settings().zoom||1);if(this.width!==w){this.width=w;cx.notify();}})
+      .on_size_change(({width},cx)=>{const w=width/(settings().zoom||1);if(Math.abs(w-this.width)>=0.5){this.width=w;cx.notify();}})
       .bg(overlay?t.popover:t.background).text_color(t.foreground).text_size(14)
       .when(!!overlay,e=>e.rounded(13).border_1().border_color(t.border).shadow_lg()
         .when(!full,a=>a.max_w(960).h_5_6().max_h(820)))
@@ -441,7 +509,7 @@ export default class Forge extends View {
       .child(this.track("reader",v_flex().id("reader").absolute().inset_0().items_center().overflow_y_scroll().track_scroll(this.readerScroll).child(body)))
       .child(rule(t))
       .child(h_flex().h(48).px(narrow?10:18).items_center().gap(6).flex_none()
-        .child(txt(this.moveError||(this.bodyLoading?"Updating…":tiny?"":this.on||"Local"),this.moveError?t.ansi3:t.dim,11.5).min_w(0).flex_1())
+        .child(txt(this.moveError||(this.bodyLoading&&(this.showBodyLoading||this.body!==undefined)?"Updating…":tiny?"":this.on||"Local"),this.moveError?t.ansi3:t.dim,11.5).min_w(0).flex_1())
         .when(!!v.url,e=>e.child(btn("copy","copy",tiny?"":"Copy link","Copy link",cx=>{cx.write_to_clipboard(v.url);notify({title:"Link copied"});}))
           .child(btn("open","link",narrow?"Open":"Open in browser","Open "+v.url,cx=>cx.open_url(v.url),true))));
     if(!overlay)return card;
@@ -451,14 +519,15 @@ export default class Forge extends View {
 
   render(cx) {
     if(this.item)return this.detail();
+    if(!checking()&&shown(layout(),this.kind)&&JSON.stringify(location())!==this.key)this.switchLocation(cx);
 
     const t=theme(),query=this.input.value(),f=this.filters;
     const {all,rows,lines,height}=this.listData(query);
-    const info=this.info,wide=this.width>=500,compact=this.width<380,content=this.listContent(lines,height,t);
+    const info=this.info,wide=this.width>=500,compact=this.width<340,content=this.listContent(lines,height,t);
     const failed=[...this.pages].filter(([,v])=>v.error||v.warning);
     const more=[...this.pages.values()].some(v=>v.cursor);
-    if(!rows.length) {
-      const empty=this.error||(this.busy?info?"Loading projects…":"Finding repositories…":
+    if(!rows.length&&(!this.busy||this.showLoading||!!this.error||!!all.length)) {
+      const empty=this.error||(this.busy&&!all.length?info?"Loading projects…":"Finding repositories…":
         !info?.count?"No Git repositories found":!info?.projects.length?"No hosted remotes found":
         all.length?"No matches":failed.length?"Some projects could not be loaded":
         "No "+(this.state==="all"?"":states[this.state].toLowerCase()+" ")+(this.pr?"pull requests":"issues"));
@@ -488,23 +557,23 @@ export default class Forge extends View {
           this.resetScroll();this.grouped=grouped;localStorage.setItem(this.kind+".view",grouped?"grouped":"list");cx.notify();
         },this.grouped===grouped))));
     const tabs=h_flex().items_center().gap(4).children((this.pr?["open","merged","closed","all"]:["open","closed","all"]).map(k=>
-      btn("state-"+k,null,states[k],states[k],cx=>this.changeState(k,cx),this.state===k)));
+      btn("state-"+k,null,states[k],states[k],cx=>this.changeState(k,cx),this.state===k,24)));
     return v_flex().size_full().id("inbox-"+this.kind).min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
-      .on_size_change(({width},cx)=>{const w=width/(settings().zoom||1);if(w!==this.width){this.width=w;cx.notify();}})
-      .child(h_flex().h(44).flex_none().px(13).gap(8).items_center()
-        .child(div().font_semibold().text_size(13.5).child(title))
+      .on_size_change(({width},cx)=>{const w=width/(settings().zoom||1);if(Math.abs(w-this.width)>=0.5){this.width=w;cx.notify();}})
+      .child(h_flex().h(32).flex_none().px(14).gap(8).items_center().text_size(12.5)
+        .child(div().font_medium().child(title))
         .child(txt(String(rows.length)+(more?"+":""),t.muted,11).bg(t.raised).rounded(7).px(6))
         .child(spacer())
         .when(this.width>=560,e=>e.child(tabs))
-        .child(btn("refresh","refresh","",this.busy?"Loading…":"Refresh repositories",cx=>{if(!this.busy)this.refresh(cx,true);})))
-      .when(this.width<560,e=>e.child(div().px(10).pb(6).flex_none().child(tabs)))
-      .child(h_flex().h(39).px(12).pb(7).items_center().gap(7).flex_none()
+        .child(btn("refresh","refresh","",this.busy?"Loading…":"Refresh repositories",cx=>{if(!this.busy)this.refresh(cx,true);},false,24)))
+      .when(this.width<560,e=>e.child(div().px(12).pt(2).pb(5).flex_none().child(tabs)))
+      .child(h_flex().px(12).pt(2).pb(7).items_center().gap(7).flex_none()
         .child(h_flex().h(30).flex_1().min_w(0).px(8).gap(6).items_center().bg(t.input).border_1().border_color(t.border).rounded(7)
           .child(glyph("search",13).text_color(t.muted))
           .child(Input.new(this.input).min_w(0).flex_1().h_full().text_color(t.foreground).text_size(12))
           .when(!!query,e=>e.child(btn("clear","x","","Clear",cx=>{this.input.set_value("");cx.notify();}))))
         .when(!compact,e=>e.child(controls())))
-      .when(compact,e=>e.child(h_flex().px(10).pb(6).justify_end().child(controls())))
+      .when(compact,e=>e.child(h_flex().px(12).pb(7).justify_end().flex_none().child(controls())))
       .when(Object.keys(f).length>0,e=>e.child(h_flex().id("filters-on").overflow_x_scroll().h(33).px(10).gap(5).flex_none()
         .children(Object.entries(f).map(([k,v])=>btn("remove-"+k,"x",v.length>25?"…"+v.slice(-24):v,"Remove "+v,cx=>{delete this.filters[k];this.resetScroll();cx.notify();},true)))))
       .child(rule(t))
@@ -514,13 +583,13 @@ export default class Forge extends View {
         .children(warnings.map(s=>div().text_color(t.ansi3).text_size(11.5).child(s)))
         .when(!!warnings.length&&!this.busy,a=>a.child(btn("retry-projects","refresh","Retry","Retry",cx=>this.refresh(cx,true))))))
       .child(rule(t))
-      .child(h_flex().h(31).px(13).flex_none().items_center().gap(7)
+      .child(h_flex().h(32).px(12).flex_none().items_center().gap(7)
         .child(glyph(this.at?.on?"server":"monitor",12).text_color(t.dim))
         .child(txt((this.at?.on||"Local")+" · "+(this.at?.root?.split(/[\\/]/).pop()||""),t.dim,11.5).flex_1().min_w(0))
         .child(h_flex().id("projects-toggle").items_center().gap(5).cursor_pointer().px(4).h(24).rounded(5)
           .accessibility_label("Repository details").hover(s=>s.bg(t.hover))
           .on_click((_e,cx)=>{this.showInfo=!this.showInfo;cx.notify();})
           .when(!!warnings.length,e=>e.child(glyph("alert",13).text_color(t.ansi3)).child(txt(warnings.length,t.ansi3,11)))
-          .child(txt(this.busy?"Refreshing…":info?(info.count+" repo"+(info.count===1?"":"s")+" · "+info.projects.length+" project"+(info.projects.length===1?"":"s")):"",t.muted,11).id("repo-summary")).child(glyph(this.showInfo?"chevron-down":"chevron-right",11).text_color(t.dim))));
+          .child(txt(this.busy&&this.showLoading?"Refreshing…":info?(info.count+" repo"+(info.count===1?"":"s")+" · "+info.projects.length+" project"+(info.projects.length===1?"":"s")):"",t.muted,11).id("repo-summary")).child(glyph(this.showInfo?"chevron-down":"chevron-right",11).text_color(t.dim))));
   }
 }

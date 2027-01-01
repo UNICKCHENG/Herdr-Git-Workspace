@@ -303,7 +303,12 @@ export class Ports {
       .child(div().font_medium().child(label))
       .child(div().text_size(12).text_color(t.muted).child(this.loaded ? String(count) : " "));
     return v_flex().id("ports").size_full().rounded(8).bg(t.popover).text_color(t.foreground).text_size(13).overflow_hidden()
-      .on_size_change((size, cx) => { this.width = size.width; cx.notify(); })
+      .on_size_change(({ width }, cx) => {
+        const next = width / (settings().zoom || 1);
+        if (this.width !== undefined && Math.abs(next - this.width) < 0.5) return;
+        this.width = next;
+        cx.notify();
+      })
       .child(h_flex().flex_none().px(inset).h(68).items_center().gap(10)
         .child(div().font_semibold().text_size(19).child("Ports"))
         .child(div().h(16).w(1).mx(4).bg(t.border))
